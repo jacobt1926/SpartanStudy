@@ -157,9 +157,9 @@ export default function MapComponent({
     const bottomPadding = Math.round(map.getContainer().clientHeight * 0.28);
     map.easeTo({
       center: selectedSpot.lngLat,
-      padding: { bottom: bottomPadding },
+      padding: { top: 108, bottom: bottomPadding },
       retainPadding: false,
-      duration: 300,
+      duration: 320,
     });
   }, [selectedSpotId, selectedSpot]);
 

@@ -23,21 +23,25 @@ export function DiscoveryHeader({
   resultCount,
   totalCount,
 }: DiscoveryHeaderProps) {
+  const isOverlay = viewMode === "map";
+
   return (
-    <header className="discovery-header">
+    <header
+      className={`discovery-header ${isOverlay ? "discovery-header--overlay" : "discovery-header--solid"}`}
+    >
       <div className="discovery-header__inner">
         <div className="discovery-header__top">
-          <div className="discovery-header__brand">
+          <div className="discovery-header__brand glass-pill">
             <span className="discovery-header__title">SpartanStudy</span>
             <span className="discovery-header__count" aria-live="polite">
               {resultCount === totalCount
-                ? `${totalCount} spots`
-                : `${resultCount} of ${totalCount} spots`}
+                ? `${totalCount}`
+                : `${resultCount}/${totalCount}`}
             </span>
           </div>
 
           <div
-            className="view-toggle"
+            className="view-toggle glass-surface"
             role="group"
             aria-label="Choose discovery view"
           >
@@ -61,13 +65,28 @@ export function DiscoveryHeader({
         </div>
 
         <div className="discovery-header__controls">
-          <div className="search-box">
+          <div className="search-box glass-surface">
+            <svg
+              className="search-box__icon"
+              width={16}
+              height={16}
+              viewBox="0 0 20 20"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M14 14l3.5 3.5M8.75 15a6.25 6.25 0 1 1 0-12.5 6.25 6.25 0 0 1 0 12.5Z"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+              />
+            </svg>
             <input
               type="search"
               className="search-box__input"
               value={searchQuery}
               onChange={(event) => onSearchChange(event.target.value)}
-              placeholder="Search spot, building, or area..."
+              placeholder="Search spots, buildings, areas"
               aria-label="Search study spots by name, building, or area"
             />
             {searchQuery.length > 0 && (
@@ -84,10 +103,30 @@ export function DiscoveryHeader({
 
           <button
             type="button"
-            className={`filter-trigger ${activeFilterCount > 0 ? "filter-trigger--active" : ""}`}
+            className={`filter-trigger glass-surface ${activeFilterCount > 0 ? "filter-trigger--active" : ""}`}
             onClick={onOpenFilters}
             aria-haspopup="dialog"
+            aria-label={
+              activeFilterCount > 0
+                ? `Filters (${activeFilterCount} active)`
+                : "Filters"
+            }
           >
+            <svg
+              className="filter-trigger__icon"
+              width={16}
+              height={16}
+              viewBox="0 0 20 20"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M3.5 5.5h13M6.5 10h7M8.75 14.5h2.5"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+              />
+            </svg>
             <span>Filters</span>
             {activeFilterCount > 0 && (
               <span className="filter-trigger__badge">{activeFilterCount}</span>

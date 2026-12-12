@@ -20,8 +20,8 @@ type SummaryProps = {
 };
 
 /**
- * Mobile-first dark bottom sheet anchored flush to the bottom & side edges (28dvh).
- * Shows only immediate go/no-go cues; secondary info lives in SpotDetailDrawer.
+ * Modern iOS-inspired frosted dark bottom sheet anchored flush to bottom & side edges (28dvh).
+ * Surfaces only immediate go/no-go cues; secondary info lives in SpotDetailDrawer.
  */
 export function Summary({
   spot,
@@ -45,11 +45,18 @@ export function Summary({
           {onClose && (
             <button
               type="button"
-              className="summary-panel__close"
+              className="ios-close-btn"
               onClick={onClose}
               aria-label="Close summary"
             >
-              ×
+              <svg width={16} height={16} viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path
+                  d="M6 6l8 8M14 6l-8 8"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+              </svg>
             </button>
           )}
         </div>

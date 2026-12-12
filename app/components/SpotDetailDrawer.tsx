@@ -172,6 +172,9 @@ export function SpotDetailDrawer({
         aria-label={`${spot.name} details`}
         onClick={(event) => event.stopPropagation()}
       >
+        <div className="drawer-handle-wrap" aria-hidden="true">
+          <div className="summary-panel__handle" />
+        </div>
         <div className="drawer-header detail-drawer__header">
           <div className="detail-drawer__heading">
             <div className="detail-drawer__badges">
@@ -184,11 +187,18 @@ export function SpotDetailDrawer({
           </div>
           <button
             type="button"
-            className="summary-panel__close"
+            className="ios-close-btn"
             onClick={onClose}
             aria-label="Close spot details"
           >
-            ×
+            <svg width={16} height={16} viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path
+                d="M6 6l8 8M14 6l-8 8"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+            </svg>
           </button>
         </div>
 

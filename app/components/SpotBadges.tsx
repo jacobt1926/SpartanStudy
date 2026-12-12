@@ -21,7 +21,12 @@ export function ScheduleBadge({ schedule }: { schedule: ScheduleEvaluation }) {
         ? "badge badge--closed"
         : "badge badge--unknown";
 
-  return <span className={toneClass}>{schedule.label}</span>;
+  return (
+    <span className={toneClass}>
+      <span className="badge__dot" aria-hidden="true" />
+      <span>{schedule.label}</span>
+    </span>
+  );
 }
 
 export function VerificationBadge({ spot }: { spot: StudySpot }) {
@@ -51,10 +56,13 @@ export function ConditionNotice({
     <div
       className={`${toneClass} ${compact ? "condition-line--compact" : ""}`}
     >
-      <span className="condition-line__status">{condition.statusLabel}</span>
-      {!compact && (
-        <span className="condition-line__detail">{condition.detailNote}</span>
-      )}
+      <span className="condition-line__dot" aria-hidden="true" />
+      <div className="condition-line__text">
+        <span className="condition-line__status">{condition.statusLabel}</span>
+        {!compact && (
+          <span className="condition-line__detail">{condition.detailNote}</span>
+        )}
+      </div>
     </div>
   );
 }
