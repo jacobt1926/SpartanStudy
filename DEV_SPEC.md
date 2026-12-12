@@ -1,6 +1,6 @@
 # MSU Study Spot Discovery App — Development Specification
 
-Status: Living draft, version 0.3  
+Status: Living draft, version 0.4  
 Last updated: December 12, 2026  
 Product name: TBD  
 Product owner and technical owner: TBD
@@ -25,6 +25,7 @@ Primary audiences are students studying alone between classes, students seeking 
 
 The product’s differentiators are:
 
+- **Scannable, low-friction discovery:** opening a spot answers “does this fit right now?” within seconds using plain-language highlights and progressive disclosure, without burying students in dense metadata.
 - Precise indoor discovery with photos and meaningful study attributes.
 - Occupancy and noise information with visible source, age, and uncertainty.
 - Preference-aware recommendations, followed only later by evaluated predictive intelligence.
@@ -109,10 +110,10 @@ Proposed confidence labels: low for one eligible report or uncertain provenance;
 1. Open the mobile map/list without creating an account.
 2. Optionally grant foreground location or choose a campus area manually.
 3. Filter by noise, privacy, hours/access, outlets, group suitability, accessibility features, and occupancy evidence.
-4. Compare cards with indoor location, photo, key attributes, and clearly labeled reported/predicted/unknown status.
-5. Open a profile, inspect hours/restrictions and evidence freshness, then follow entrance and indoor directions.
+4. Compare concise cards showing only high-signal cues: spot name, indoor location, photo, key attributes, and a single clear condition status.
+5. Open a spot to see a clean, digestible overview first (name, building/floor, open status, current condition with age, key traits, and quick directions), with secondary details—full accessibility breakdown, capacity boundary notes, verification provenance, and verifier tools—tucked into collapsible or secondary sections.
 
-Hard filters exclude unknown values by default when a requirement cannot be established; offer an explicit “include unknown” option. An occupancy filter must disclose whether it includes reports, predictions, or both. Avoid claiming a route is accessible without supporting route data.
+Spot detail views must prioritize clarity and simplicity over completeness-at-once: keep language concise, avoid surfacing internal schema jargon in the primary view, and use progressive disclosure so students are never overwhelmed when checking a spot quickly. Hard filters exclude unknown values by default when a requirement cannot be established; offer an explicit “include unknown” option. An occupancy filter must disclose whether it includes reports, predictions, or both. Avoid claiming a route is accessible without supporting route data.
 
 ### Report conditions, phase 2
 
@@ -134,7 +135,7 @@ Authorized editors create or revise a spot, attach sources, verify the physical 
 ## 8. Functional requirements
 
 - **FR-01:** Responsive map and list share result state, selection, filters, and pagination/clustering as needed. A list remains usable if the map fails.
-- **FR-02:** Profiles expose exact indoor identification, all core attribute states, sources/verification dates where relevant, photos, and corrections.
+- **FR-02:** Profiles expose exact indoor identification, core attribute states, sources/verification dates where relevant, photos, and corrections using clear visual hierarchy and progressive disclosure—presenting essential go/no-go info at a glance and placing dense details, boundary notes, and provenance behind expandable or secondary sections.
 - **FR-03:** Discovery supports geographic area selection, optional location permission, combined filters, and useful empty/error states.
 - **FR-04:** Open-now logic respects local time, overnight schedules, effective dates, exceptions, and separate access restrictions; unknown remains explicit.
 - **FR-05:** Canonical spot data has a controlled publication and revision workflow. Retired spots remain identifiable for historical observations.
@@ -162,6 +163,7 @@ Authorized editors create or revise a spot, attach sources, verify the physical 
 Build a mobile-first responsive web application. Students open a URL in Safari or Chrome on their phones; desktop browsing remains supported. Development uses familiar web tools, with phone-sized layouts and touch interaction as the primary design target. App Store or Google Play distribution is not required for the first release.
 
 - Prioritize map/list discovery, filters, and spot details on small screens; use comfortable touch targets and avoid hover-only controls.
+- Design for simplicity, digestability, and clarity of information: keep spot previews and initial profile views concise with plain-language labels, generous spacing, and progressive disclosure so students can evaluate a spot at a glance without scrolling through walls of metadata.
 - Handle location permission denial, manual area selection, on-screen keyboards, browser back navigation, and changing screen sizes gracefully.
 - Keep initial downloads and photos lightweight for mobile connections. Maintain the accessible list alternative to the map.
 - Test throughout development on real phones, including iOS Safari and Android Chrome, alongside responsive browser previews. Include permission denial, slow connections, and form/keyboard behavior in acceptance checks.
@@ -281,6 +283,7 @@ Before promotion, agree minimum sample/coverage requirements, acceptable optimis
 ### Phase 1 gate
 
 - A mobile user can select an area, combine core filters, inspect a precise indoor destination, and obtain entrance/indoor directions without signing in or granting location.
+- Opening a spot presents a scannable, plain-language summary first without overwhelming the user, while keeping deeper accessibility, capacity, and provenance details easily accessible on demand.
 - Map/list results agree; keyboard and screen-reader discovery work; map failure leaves usable list discovery.
 - Each published spot has a verified identity/boundary and provenance; all core fields are populated or explicitly unknown. Permissions and photo rights are checked.
 - Representative schedule checks cover overnight hours, exceptions, timezone transitions, and unknown/conflicting access. Unknown is never shown as confirmed open.
@@ -383,6 +386,8 @@ Review pilot findings weekly with an assigned owner. Avoid collecting individual
 5. Turn phase 1 requirements and acceptance criteria into a backlog, preserving the observation contract from the first release.
 
 ## 23. Change log
+
+- **2026-12-12 — Version 0.4:** Added explicit emphasis on simplicity, digestability, and clarity of information through visual hierarchy and progressive disclosure so users see go/no-go essentials first when opening a spot instead of dense metadata. Affected sections: 2, 7, 8 (FR-02), 10.1, 16.
 
 - **2026-12-12 — Version 0.3:** Confirmed Mapbox GL JS (`mapbox-gl`) as the selected mapping provider across phases while keeping map integration behind replaceable component boundaries; walking directions, indoor-map licensing, and hosting plans remain open. Affected sections: 10.2, 20.
 

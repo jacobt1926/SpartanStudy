@@ -9,7 +9,6 @@ import {
   ConditionNotice,
   ScheduleBadge,
   SpotAttributeChips,
-  VerificationBadge,
 } from "./SpotBadges";
 
 type SummaryProps = {
@@ -22,6 +21,7 @@ type SummaryProps = {
 
 /**
  * Mobile-first dark bottom sheet anchored flush to the bottom & side edges (28dvh).
+ * Shows only immediate go/no-go cues; secondary info lives in SpotDetailDrawer.
  */
 export function Summary({
   spot,
@@ -39,6 +39,7 @@ export function Summary({
             <h1 className="summary-panel__title">{spot.name}</h1>
             <p className="summary-panel__subtitle">
               {spot.buildingName} · {spot.floorLabel}
+              {spot.isSampleData ? " · Sample" : ""}
             </p>
           </div>
           {onClose && (
@@ -53,12 +54,10 @@ export function Summary({
           )}
         </div>
 
-        <div className="summary-panel__meta">
+        <div className="summary-panel__status-row">
           <ScheduleBadge schedule={schedule} />
-          <VerificationBadge spot={spot} />
+          <ConditionNotice condition={condition} compact />
         </div>
-
-        <ConditionNotice condition={condition} />
 
         <div className="summary-panel__footer">
           <SpotAttributeChips spot={spot} />
@@ -67,7 +66,7 @@ export function Summary({
             className="btn btn--primary btn--sm summary-panel__cta"
             onClick={onOpenDetails}
           >
-            Details & directions
+            Details
           </button>
         </div>
       </div>

@@ -4,6 +4,7 @@
 Help Michigan State University students find a study spot that fits what they need right now: a particular campus area, noise level, privacy level, and current occupancy. The app should make discovering and comparing spots easy on a phone.
 
 ## Product principles
+- **Simple & digestible:** present only the most helpful go/no-go facts when a student opens a spot, using plain language and progressive disclosure instead of dense walls of metadata.
 - **Mobile-first:** design for quick, one-handed use on campus, with responsive layouts for larger screens.
 - **Hyper-specific:** distinguish places by the traits students care about, not just by building.
 - **Useful before AI:** collect reliable spot and occupancy data before attempting occupancy prediction or personalized recommendations.
@@ -32,7 +33,7 @@ Keep stable place details separate from time-based occupancy observations. That 
 1. Open a campus map or spot list that works well on mobile.
 2. Search by spot, building, or area.
 3. Filter by noise, privacy, spot type, and reported occupancy.
-4. Open a spot card/page to see its details, photos, and the time of its latest occupancy report.
+4. Open a spot card/page to see a clean, scannable overview first (key traits, photo, latest occupancy status/age, and quick directions), with secondary details tucked cleanly below or behind expandable sections.
 5. Add or update spot information and occupancy observations through a simple contribution flow.
 
 ## Data collection plan

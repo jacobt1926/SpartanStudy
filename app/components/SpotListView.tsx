@@ -1,6 +1,5 @@
 "use client";
 
-import { SPOT_TYPE_LABELS } from "@/lib/spots/constants";
 import type {
   CurrentConditionSummary,
   ScheduleEvaluation,
@@ -10,7 +9,6 @@ import {
   ConditionNotice,
   ScheduleBadge,
   SpotAttributeChips,
-  VerificationBadge,
 } from "./SpotBadges";
 
 type SpotListViewProps = {
@@ -71,8 +69,7 @@ export function SpotListView({
   return (
     <main className="list-view" aria-label="Study spots list">
       <div className="list-view__banner">
-        Prototype sample dataset — confirm building access and hours before
-        publishing verified listings.
+        Sample dataset for prototype testing — verify hours and access on campus.
       </div>
       <ul className="spot-list">
         {spots.map((spot) => {
@@ -86,47 +83,42 @@ export function SpotListView({
                 className={`spot-card ${isSelected ? "spot-card--selected" : ""}`}
               >
                 <div className="spot-card__top">
-                  <div className="spot-card__badges">
-                    {schedule && <ScheduleBadge schedule={schedule} />}
-                    <VerificationBadge spot={spot} />
-                  </div>
-                  <span className="spot-card__area">{spot.campusArea}</span>
+                  <h2 className="spot-card__title">
+                    <button
+                      type="button"
+                      className="spot-card__title-btn"
+                      onClick={() => onSelectAndOpenDetails(spot.id)}
+                    >
+                      {spot.name}
+                    </button>
+                  </h2>
+                  {schedule && <ScheduleBadge schedule={schedule} />}
                 </div>
 
-                <h2 className="spot-card__title">
-                  <button
-                    type="button"
-                    className="spot-card__title-btn"
-                    onClick={() => onSelectAndOpenDetails(spot.id)}
-                  >
-                    {spot.name}
-                  </button>
-                </h2>
-
                 <p className="spot-card__location">
-                  {spot.buildingName} · {spot.floorLabel} ·{" "}
-                  {SPOT_TYPE_LABELS[spot.spotType]}
+                  {spot.buildingName} · {spot.floorLabel} · {spot.campusArea}
                 </p>
 
-                {condition && <ConditionNotice condition={condition} />}
+                {condition && <ConditionNotice condition={condition} compact />}
 
-                <SpotAttributeChips spot={spot} />
-
-                <div className="spot-card__actions">
-                  <button
-                    type="button"
-                    className="btn btn--primary btn--sm"
-                    onClick={() => onSelectAndOpenDetails(spot.id)}
-                  >
-                    Details & directions
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn--ghost btn--sm"
-                    onClick={() => onShowOnMap(spot.id)}
-                  >
-                    Show on map
-                  </button>
+                <div className="spot-card__bottom">
+                  <SpotAttributeChips spot={spot} />
+                  <div className="spot-card__actions">
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--sm"
+                      onClick={() => onShowOnMap(spot.id)}
+                    >
+                      Map
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--primary btn--sm"
+                      onClick={() => onSelectAndOpenDetails(spot.id)}
+                    >
+                      Details
+                    </button>
+                  </div>
                 </div>
               </article>
             </li>

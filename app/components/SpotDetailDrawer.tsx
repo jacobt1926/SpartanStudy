@@ -5,17 +5,15 @@ import {
   ACCESS_LABELS,
   COORDINATE_ACCURACY_LABELS,
   GROUP_LABELS,
-  NOISE_DESCRIPTIONS,
   NOISE_LABELS,
   OCCUPANCY_LABELS,
   OUTLET_LABELS,
   POSTED_QUIET_RULE_LABELS,
-  PRIVACY_DESCRIPTIONS,
   PRIVACY_LABELS,
   SPOT_TYPE_LABELS,
   TRI_STATE_LABELS,
 } from "@/lib/spots/constants";
-import { createObservationEvent } from "@/lib/spots/observations";
+import { createObservationEvent, formatAgeLabel } from "@/lib/spots/observations";
 import type {
   CurrentConditionSummary,
   NoiseLevel,
@@ -25,11 +23,7 @@ import type {
   StudySpot,
   TriState,
 } from "@/lib/spots/types";
-import {
-  ConditionNotice,
-  ScheduleBadge,
-  VerificationBadge,
-} from "./SpotBadges";
+import { ScheduleBadge, VerificationBadge } from "./SpotBadges";
 
 type SpotDetailDrawerProps = {
   spot: StudySpot;
@@ -47,20 +41,43 @@ function formatCapacity(spot: StudySpot): string {
     status === "verified"
       ? " (verified)"
       : status === "estimated"
-        ? " (estimated)"
+        ? " (est.)"
         : "";
   if (seats !== null) return `${seats} seats${suffix}`;
   if (range) return `${range[0]}–${range[1]} seats${suffix}`;
-  return "Capacity unknown";
+  return "Unknown";
+}
+
+function getConditionSubtext(condition: CurrentConditionSummary): string {
+  if (condition.evidenceType === "reported" && condition.ageMinutes !== null) {
+    const agingSuffix = condition.freshness === "aging" ? " · aging" : "";
+    return `Reported ${formatAgeLabel(condition.ageMinutes)}${agingSuffix}`;
+  }
+  if (condition.hasDisagreement) {
+    return "Reports disagree";
+  }
+  if (condition.lastReportedAgeMinutes !== null) {
+    return `Expired (${formatAgeLabel(condition.lastReportedAgeMinutes)})`;
+  }
+  return "No recent report";
+}
+
+function getAccessibilitySummaryText(spot: StudySpot): string {
+  const { stepFreeEntrance, stepFreeRoute } = spot.accessibility;
+  if (stepFreeEntrance === "yes" && stepFreeRoute === "yes") {
+    return "Step-free entrance & route";
+  }
+  if (stepFreeEntrance === "no" || stepFreeRoute === "no") {
+    return "Limited step-free access";
+  }
+  return "Check feature details";
 }
 
 function TriStateRow({ label, value }: { label: string; value: TriState }) {
   return (
     <div className="detail-grid__item">
       <dt className="detail-grid__term">{label}</dt>
-      <dd
-        className={`detail-grid__value detail-grid__value--${value}`}
-      >
+      <dd className={`detail-grid__value detail-grid__value--${value}`}>
         {TRI_STATE_LABELS[value]}
       </dd>
     </div>
@@ -91,7 +108,6 @@ export function SpotDetailDrawer({
   onShowOnMap,
   onAddObservation,
 }: SpotDetailDrawerProps) {
-  const [isCheckOpen, setIsCheckOpen] = useState(false);
   const [occInput, setOccInput] = useState<OccupancyLevel | "">("");
   const [noiseInput, setNoiseInput] = useState<NoiseLevel | "">("");
   const [countInput, setCountInput] = useState("");
@@ -134,11 +150,18 @@ export function SpotDetailDrawer({
     setOccInput("");
     setNoiseInput("");
     setCountInput("");
-    setIsCheckOpen(false);
-    setFormSuccess("Recorded verifier observation in local session.");
+    setFormSuccess("Observation saved to this session.");
   };
 
   const primaryPhoto = spot.photos[0];
+  const occupancyHeadline = condition.hasDisagreement
+    ? "Disputed"
+    : condition.occupancy === "unknown"
+      ? "Unknown"
+      : OCCUPANCY_LABELS[condition.occupancy].replace(" occupancy", "");
+
+  const isPublicAccess =
+    spot.access.length === 1 && spot.access[0] === "public";
 
   return (
     <div className="drawer-backdrop" onClick={onClose}>
@@ -153,7 +176,6 @@ export function SpotDetailDrawer({
           <div className="detail-drawer__heading">
             <div className="detail-drawer__badges">
               <ScheduleBadge schedule={schedule} />
-              <VerificationBadge spot={spot} />
             </div>
             <h2 className="drawer-header__title">{spot.name}</h2>
             <p className="detail-drawer__sub">
@@ -171,7 +193,51 @@ export function SpotDetailDrawer({
         </div>
 
         <div className="detail-drawer__body">
-          {/* Photo or accessible placeholder (DEV_SPEC section 4.3) */}
+          {/* Quick-glance highlights: go/no-go essentials at a glance */}
+          <dl className="glance-grid" aria-label="Quick overview">
+            <div className="glance-tile">
+              <dt className="glance-tile__label">Occupancy</dt>
+              <dd className="glance-tile__value">{occupancyHeadline}</dd>
+              <dd className="glance-tile__sub">
+                {getConditionSubtext(condition)}
+              </dd>
+            </div>
+
+            <div className="glance-tile">
+              <dt className="glance-tile__label">Noise</dt>
+              <dd className="glance-tile__value">
+                {NOISE_LABELS[spot.typicalNoise]}
+              </dd>
+              <dd className="glance-tile__sub">
+                {condition.noise !== "unknown" &&
+                condition.noise !== spot.typicalNoise
+                  ? `Now: ${NOISE_LABELS[condition.noise]}`
+                  : "Typical level"}
+              </dd>
+            </div>
+
+            <div className="glance-tile">
+              <dt className="glance-tile__label">Privacy</dt>
+              <dd className="glance-tile__value">
+                {PRIVACY_LABELS[spot.privacy]}
+              </dd>
+              <dd className="glance-tile__sub">
+                {GROUP_LABELS[spot.groupSuitability]}
+              </dd>
+            </div>
+
+            <div className="glance-tile">
+              <dt className="glance-tile__label">Outlets</dt>
+              <dd className="glance-tile__value">
+                {OUTLET_LABELS[spot.outlets].replace("Outlets ", "")}
+              </dd>
+              <dd className="glance-tile__sub">{formatCapacity(spot)}</dd>
+            </div>
+          </dl>
+
+          <p className="detail-description">{spot.description}</p>
+
+          {/* Compact photo or placeholder */}
           <div className="detail-photo">
             {primaryPhoto?.url ? (
               <div
@@ -190,61 +256,158 @@ export function SpotDetailDrawer({
             )}
           </div>
 
-          <p className="detail-description">{spot.description}</p>
+          {/* Primary practical info: hours + directions */}
+          <section className="detail-section" aria-label="Hours and directions">
+            <div className="quick-facts">
+              <div className="quick-fact">
+                <span className="quick-fact__label">Hours</span>
+                <span className="quick-fact__text">
+                  <strong>{schedule.label}</strong> · {schedule.detail}
+                </span>
+              </div>
 
-          {/* Current conditions (Dynamic) vs Typical attributes */}
-          <section className="detail-section" aria-label="Current conditions">
-            <h3 className="detail-section__title">Current conditions</h3>
-            <ConditionNotice condition={condition} />
-            {condition.noise !== "unknown" && (
-              <p className="detail-section__note">
-                Observed noise: {NOISE_LABELS[condition.noise]}
-              </p>
-            )}
-            <p className="detail-section__meta">
-              Typical noise: <strong>{NOISE_LABELS[spot.typicalNoise]}</strong>{" "}
-              ({NOISE_DESCRIPTIONS[spot.typicalNoise]})
-              <br />
-              Quiet policy:{" "}
-              <strong>{POSTED_QUIET_RULE_LABELS[spot.postedQuietRule]}</strong>
-            </p>
+              <div className="quick-fact">
+                <span className="quick-fact__label">Getting there</span>
+                <span className="quick-fact__text">
+                  {spot.entranceNote} {spot.indoorDirections}
+                </span>
+              </div>
 
-            {formSuccess && (
-              <p className="detail-feedback detail-feedback--ok" role="status">
-                {formSuccess}
-              </p>
-            )}
+              {!isPublicAccess && (
+                <div className="quick-fact">
+                  <span className="quick-fact__label">Access</span>
+                  <span className="quick-fact__text">
+                    {spot.access.map((item) => ACCESS_LABELS[item]).join(", ")}{" "}
+                    — {spot.accessDetails}
+                  </span>
+                </div>
+              )}
+            </div>
 
-            <div className="detail-section__actions">
-              <button
-                type="button"
-                className="btn btn--secondary btn--sm"
-                onClick={() => {
-                  setIsCheckOpen((prev) => !prev);
-                  setFormError(null);
-                }}
-                aria-expanded={isCheckOpen}
-              >
-                {isCheckOpen
-                  ? "Cancel verifier check"
-                  : "Log verifier check (Phase 1 contract)"}
-              </button>
-              {showOnMapButton && (
+            {showOnMapButton && (
+              <div className="detail-section__actions">
                 <button
                   type="button"
-                  className="btn btn--ghost btn--sm"
+                  className="btn btn--secondary btn--sm"
                   onClick={onShowOnMap}
                 >
                   Show on map
                 </button>
+              </div>
+            )}
+          </section>
+
+          {/* Progressive disclosure: secondary details tucked cleanly into accordions */}
+          <details className="detail-accordion">
+            <summary className="detail-accordion__summary">
+              <span>Space, hours & amenities</span>
+              <span className="detail-accordion__hint">
+                {SPOT_TYPE_LABELS[spot.spotType]}
+              </span>
+            </summary>
+            <div className="detail-accordion__content">
+              <dl className="detail-grid">
+                <div className="detail-grid__item">
+                  <dt className="detail-grid__term">Area / room</dt>
+                  <dd className="detail-grid__value">{spot.roomOrArea}</dd>
+                </div>
+                <div className="detail-grid__item">
+                  <dt className="detail-grid__term">Quiet policy</dt>
+                  <dd className="detail-grid__value">
+                    {POSTED_QUIET_RULE_LABELS[spot.postedQuietRule]}
+                  </dd>
+                </div>
+                <div className="detail-grid__item">
+                  <dt className="detail-grid__term">Access</dt>
+                  <dd className="detail-grid__value">
+                    {spot.access.map((item) => ACCESS_LABELS[item]).join(", ")}
+                  </dd>
+                </div>
+                <div className="detail-grid__item">
+                  <dt className="detail-grid__term">Capacity</dt>
+                  <dd className="detail-grid__value">{formatCapacity(spot)}</dd>
+                </div>
+              </dl>
+              <p className="detail-section__note">
+                <strong>Weekly hours ({spot.hours.timezone}):</strong>{" "}
+                {spot.hours.displaySummary}
+              </p>
+              <p className="detail-section__note">{spot.accessDetails}</p>
+              {spot.amenitiesNote && (
+                <p className="detail-section__note">{spot.amenitiesNote}</p>
+              )}
+              <p className="detail-section__note">
+                {spot.capacity.boundaryNote}
+              </p>
+            </div>
+          </details>
+
+          <details className="detail-accordion">
+            <summary className="detail-accordion__summary">
+              <span>Accessibility features</span>
+              <span className="detail-accordion__hint">
+                {getAccessibilitySummaryText(spot)}
+              </span>
+            </summary>
+            <div className="detail-accordion__content">
+              <dl className="detail-grid">
+                <TriStateRow
+                  label="Step-free entrance"
+                  value={spot.accessibility.stepFreeEntrance}
+                />
+                <TriStateRow
+                  label="Step-free route"
+                  value={spot.accessibility.stepFreeRoute}
+                />
+                <TriStateRow
+                  label="Elevator needed"
+                  value={spot.accessibility.elevatorNeeded}
+                />
+                <TriStateRow
+                  label="Elevator available"
+                  value={spot.accessibility.elevatorAvailable}
+                />
+                <TriStateRow
+                  label="Accessible seating"
+                  value={spot.accessibility.accessibleSeating}
+                />
+                <TriStateRow
+                  label="Accessible restroom"
+                  value={spot.accessibility.accessibleRestroomNearby}
+                />
+              </dl>
+              <p className="detail-section__note">
+                {spot.accessibility.details}
+              </p>
+              {spot.accessibility.sensoryNotes && (
+                <p className="detail-section__note">
+                  Sensory notes: {spot.accessibility.sensoryNotes}
+                </p>
               )}
             </div>
+          </details>
 
-            {isCheckOpen && (
+          <details className="detail-accordion">
+            <summary className="detail-accordion__summary">
+              <span>Data trust & verifier check</span>
+              <VerificationBadge spot={spot} />
+            </summary>
+            <div className="detail-accordion__content">
+              <p className="detail-section__note">
+                <strong>Condition evidence:</strong> {condition.statusLabel} —{" "}
+                {condition.detailNote}
+              </p>
+              <p className="detail-section__note">
+                <strong>Pin precision:</strong>{" "}
+                {COORDINATE_ACCURACY_LABELS[spot.coordinateAccuracy]}
+              </p>
+              <p className="detail-section__note">
+                <strong>Source:</strong> {spot.verificationSource}
+              </p>
+
               <form className="check-form" onSubmit={handleSubmitCheck}>
                 <p className="check-form__hint">
-                  Appends a timestamped observation event in memory without
-                  mutating static spot traits.
+                  Log a timestamped verifier check in this local session:
                 </p>
 
                 <label className="check-form__field">
@@ -299,129 +462,18 @@ export function SpotDetailDrawer({
                   </p>
                 )}
 
+                {formSuccess && (
+                  <p className="detail-feedback detail-feedback--ok" role="status">
+                    {formSuccess}
+                  </p>
+                )}
+
                 <button type="submit" className="btn btn--primary btn--sm">
                   Save observation
                 </button>
               </form>
-            )}
-          </section>
-
-          {/* Hours & access */}
-          <section className="detail-section" aria-label="Hours and access">
-            <h3 className="detail-section__title">Hours & access</h3>
-            <p className="detail-section__meta">
-              <strong>{schedule.label}</strong> — {schedule.detail}
-            </p>
-            <p className="detail-section__note">
-              Schedule ({spot.hours.timezone}): {spot.hours.displaySummary}
-            </p>
-            <p className="detail-section__note">
-              Access:{" "}
-              {spot.access.map((item) => ACCESS_LABELS[item]).join(", ")} —{" "}
-              {spot.accessDetails}
-            </p>
-          </section>
-
-          {/* Space & amenities */}
-          <section className="detail-section" aria-label="Space and amenities">
-            <h3 className="detail-section__title">Space & amenities</h3>
-            <dl className="detail-grid">
-              <div className="detail-grid__item">
-                <dt className="detail-grid__term">Spot type</dt>
-                <dd className="detail-grid__value">
-                  {SPOT_TYPE_LABELS[spot.spotType]}
-                </dd>
-              </div>
-              <div className="detail-grid__item">
-                <dt className="detail-grid__term">Privacy</dt>
-                <dd className="detail-grid__value">
-                  {PRIVACY_LABELS[spot.privacy]}
-                </dd>
-              </div>
-              <div className="detail-grid__item">
-                <dt className="detail-grid__term">Outlets</dt>
-                <dd className="detail-grid__value">
-                  {OUTLET_LABELS[spot.outlets]}
-                </dd>
-              </div>
-              <div className="detail-grid__item">
-                <dt className="detail-grid__term">Group fit</dt>
-                <dd className="detail-grid__value">
-                  {GROUP_LABELS[spot.groupSuitability]}
-                </dd>
-              </div>
-              <div className="detail-grid__item">
-                <dt className="detail-grid__term">Capacity</dt>
-                <dd className="detail-grid__value">{formatCapacity(spot)}</dd>
-              </div>
-              <div className="detail-grid__item">
-                <dt className="detail-grid__term">Area / room</dt>
-                <dd className="detail-grid__value">{spot.roomOrArea}</dd>
-              </div>
-            </dl>
-            <p className="detail-section__note">
-              {PRIVACY_DESCRIPTIONS[spot.privacy]}. {spot.capacity.boundaryNote}
-            </p>
-            {spot.amenitiesNote && (
-              <p className="detail-section__note">{spot.amenitiesNote}</p>
-            )}
-          </section>
-
-          {/* Accessibility breakdown */}
-          <section className="detail-section" aria-label="Accessibility features">
-            <h3 className="detail-section__title">Accessibility features</h3>
-            <dl className="detail-grid">
-              <TriStateRow
-                label="Step-free entrance"
-                value={spot.accessibility.stepFreeEntrance}
-              />
-              <TriStateRow
-                label="Step-free route"
-                value={spot.accessibility.stepFreeRoute}
-              />
-              <TriStateRow
-                label="Elevator needed"
-                value={spot.accessibility.elevatorNeeded}
-              />
-              <TriStateRow
-                label="Elevator available"
-                value={spot.accessibility.elevatorAvailable}
-              />
-              <TriStateRow
-                label="Accessible seating"
-                value={spot.accessibility.accessibleSeating}
-              />
-              <TriStateRow
-                label="Accessible restroom"
-                value={spot.accessibility.accessibleRestroomNearby}
-              />
-            </dl>
-            <p className="detail-section__note">{spot.accessibility.details}</p>
-            {spot.accessibility.sensoryNotes && (
-              <p className="detail-section__note">
-                Sensory notes: {spot.accessibility.sensoryNotes}
-              </p>
-            )}
-          </section>
-
-          {/* Directions & provenance */}
-          <section className="detail-section" aria-label="Directions and provenance">
-            <h3 className="detail-section__title">
-              Entrance & indoor directions
-            </h3>
-            <p className="detail-section__note">
-              <strong>Entrance:</strong> {spot.entranceNote}
-            </p>
-            <p className="detail-section__note">
-              <strong>Inside:</strong> {spot.indoorDirections}
-            </p>
-            <p className="detail-section__meta">
-              Pin precision:{" "}
-              {COORDINATE_ACCURACY_LABELS[spot.coordinateAccuracy]}
-              <br />
-              Source: {spot.verificationSource}
-            </p>
-          </section>
+            </div>
+          </details>
         </div>
       </section>
     </div>

@@ -1,13 +1,17 @@
-import {
-  NOISE_LABELS,
-  OUTLET_LABELS,
-  PRIVACY_LABELS,
-} from "@/lib/spots/constants";
+import { NOISE_LABELS, PRIVACY_LABELS } from "@/lib/spots/constants";
 import type {
   CurrentConditionSummary,
+  OutletAvailability,
   ScheduleEvaluation,
   StudySpot,
 } from "@/lib/spots/types";
+
+const COMPACT_OUTLET_LABELS: Record<OutletAvailability, string> = {
+  widely_available: "Many outlets",
+  limited: "Some outlets",
+  none: "No outlets",
+  unknown: "Outlets unknown",
+};
 
 export function ScheduleBadge({ schedule }: { schedule: ScheduleEvaluation }) {
   const toneClass =
@@ -24,7 +28,7 @@ export function VerificationBadge({ spot }: { spot: StudySpot }) {
   if (spot.verificationStatus === "verified") {
     return <span className="badge badge--verified">Verified</span>;
   }
-  return <span className="badge badge--sample">Sample · unverified</span>;
+  return <span className="badge badge--sample">Sample</span>;
 }
 
 export function ConditionNotice({
@@ -44,7 +48,9 @@ export function ConditionNotice({
         : "condition-line condition-line--unknown";
 
   return (
-    <div className={toneClass}>
+    <div
+      className={`${toneClass} ${compact ? "condition-line--compact" : ""}`}
+    >
       <span className="condition-line__status">{condition.statusLabel}</span>
       {!compact && (
         <span className="condition-line__detail">{condition.detailNote}</span>
@@ -58,7 +64,7 @@ export function SpotAttributeChips({ spot }: { spot: StudySpot }) {
     <div className="spot-chips" aria-label="Key spot attributes">
       <span className="spot-chip">{NOISE_LABELS[spot.typicalNoise]}</span>
       <span className="spot-chip">{PRIVACY_LABELS[spot.privacy]}</span>
-      <span className="spot-chip">{OUTLET_LABELS[spot.outlets]}</span>
+      <span className="spot-chip">{COMPACT_OUTLET_LABELS[spot.outlets]}</span>
     </div>
   );
 }
