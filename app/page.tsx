@@ -1,14 +1,7 @@
-import Image from "next/image";
-import MapComponent from "./components/map";
-import { studyspots } from "./components/studyspots";
-
-
-
+import { spotRepository } from "@/lib/spots/repository";
+import { StudyExplorer } from "./components/StudyExplorer";
 
 export default function Home() {
-  return (
-    <div className="main-map">
-      <MapComponent spots={studyspots}/>
-    </div>
-  );
+  const spots = spotRepository.getAllSpots();
+  return <StudyExplorer initialSpots={spots} />;
 }

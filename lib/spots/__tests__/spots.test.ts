@@ -1,0 +1,243 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { createSampleObservations, defineStudySpot, studyspots } from "../../../data/spots";
+import { DEFAULT_FILTERS } from "../constants";
+import { countActiveFilters, filterSpots } from "../filters";
+import { createObservationEvent, deriveCurrentCondition } from "../observations";
+import { evaluateSpotSchedule } from "../schedule";
+import type { CurrentConditionSummary, ObservationEvent, ScheduleEvaluation } from "../types";
+
+describe("data/spots seed catalog", () => {
+  it("provides unique IDs and safe unknown defaults via defineStudySpot", () => {
+    const ids = new Set(studyspots.map((spot) => spot.id));
+    assert.equal(ids.size, studyspots.length);
+    assert.ok(studyspots.length >= 6);
+
+    const minimal = defineStudySpot({
+      id: "minimal-test",
+      name: "Minimal Spot",
+      buildingName: "Test Hall",
+      lngLat: [-84.48, 42.73],
+    });
+
+    assert.equal(minimal.typicalNoise, "unknown");
+    assert.equal(minimal.privacy, "unknown");
+    assert.equal(minimal.outlets, "unknown");
+    assert.equal(minimal.hours.status, "unknown");
+    assert.equal(minimal.accessibility.stepFreeEntrance, "unknown");
+    assert.equal(minimal.verificationStatus, "sample_unverified");
+    assert.equal(minimal.isSampleData, true);
+  });
+});
+
+describe("schedule evaluation", () => {
+  const overnightSpot = defineStudySpot({
+    id: "overnight-spot",
+    name: "Overnight Library",
+    buildingName: "Main Library",
+    lngLat: [-84.4828, 42.7309],
+    hours: {
+      timezone: "America/Detroit",
+      status: "scheduled",
+      weekly: [
+        // Monday (1): 07:30 -> 02:00 Tuesday
+        { days: [1], openTime: "07:30", closeTime: "02:00" },
+        // Tuesday (2): 07:30 -> 20:00
+        { days: [2], openTime: "07:30", closeTime: "20:00" },
+      ],
+      exceptions: [
+        {
+          date: "2026-12-25",
+          status: "closed",
+          reason: "Winter holiday closure",
+        },
+      ],
+      displaySummary: "Mon 7:30 AM–2:00 AM",
+      source: "Test",
+    },
+  });
+
+  it("never reports unknown or conflicting schedules as open", () => {
+    const unknownSpot = defineStudySpot({
+      id: "unknown-hours",
+      name: "Unknown Hours Spot",
+      buildingName: "Test Hall",
+      lngLat: [-84.48, 42.73],
+    });
+    const res = evaluateSpotSchedule(unknownSpot, Date.parse("2026-12-14T15:00:00-05:00"));
+    assert.equal(res.status, "unknown");
+
+    const conflictingSpot = defineStudySpot({
+      id: "conflict-hours",
+      name: "Conflicting Hours Spot",
+      buildingName: "Test Hall",
+      lngLat: [-84.48, 42.73],
+      hours: { status: "conflicting", displaySummary: "Conflicting sources" },
+    });
+    assert.equal(
+      evaluateSpotSchedule(conflictingSpot, Date.parse("2026-12-14T15:00:00-05:00")).status,
+      "unknown",
+    );
+  });
+
+  it("handles overnight hours after midnight and holiday closures in America/Detroit", () => {
+    // Monday 2026-12-14 at 23:30 EST -> open
+    assert.equal(
+      evaluateSpotSchedule(overnightSpot, Date.parse("2026-12-14T23:30:00-05:00")).status,
+      "open",
+    );
+    // Tuesday 2026-12-15 at 01:15 EST (still Monday's overnight shift until 02:00) -> open
+    assert.equal(
+      evaluateSpotSchedule(overnightSpot, Date.parse("2026-12-15T01:15:00-05:00")).status,
+      "open",
+    );
+    // Tuesday 2026-12-15 at 03:00 EST -> closed
+    assert.equal(
+      evaluateSpotSchedule(overnightSpot, Date.parse("2026-12-15T03:00:00-05:00")).status,
+      "closed",
+    );
+    // Exception closure date
+    const holiday = evaluateSpotSchedule(
+      overnightSpot,
+      Date.parse("2026-12-25T14:00:00-05:00"),
+    );
+    assert.equal(holiday.status, "closed");
+    assert.equal(holiday.detail, "Winter holiday closure");
+  });
+});
+
+describe("observation trust contract", () => {
+  const spot = studyspots[0];
+  const baseNow = Date.parse("2026-12-12T15:00:00Z");
+
+  function makeObs(
+    id: string,
+    minutesAgo: number,
+    contributorRef: string,
+    occupancy: ObservationEvent["occupancy"],
+  ): ObservationEvent {
+    const res = createObservationEvent({
+      spot,
+      occupancy,
+      noise: "quiet",
+      contributorRef,
+      observedAtMs: baseNow - minutesAgo * 60_000,
+      nowMs: baseNow,
+    });
+    assert.equal(res.ok, true);
+    return { ...res.event, id };
+  }
+
+  it("tracks recent, aging, and expired states while preserving last reported age", () => {
+    const recent = deriveCurrentCondition(spot, [makeObs("1", 5, "c1", "low")], baseNow);
+    assert.equal(recent.evidenceType, "reported");
+    assert.equal(recent.freshness, "recent");
+    assert.equal(recent.confidence, "low");
+    assert.equal(recent.occupancy, "low");
+
+    const aging = deriveCurrentCondition(spot, [makeObs("2", 18, "c1", "moderate")], baseNow);
+    assert.equal(aging.evidenceType, "reported");
+    assert.equal(aging.freshness, "aging");
+
+    const expired = deriveCurrentCondition(spot, [makeObs("3", 40, "c1", "low")], baseNow);
+    assert.equal(expired.evidenceType, "unknown");
+    assert.equal(expired.occupancy, "unknown");
+    assert.equal(expired.freshness, "expired");
+    assert.equal(expired.lastReportedAgeMinutes, 40);
+  });
+
+  it("prevents self-corroboration and exposes substantial disagreement", () => {
+    const sameContributor = deriveCurrentCondition(
+      spot,
+      [makeObs("a", 3, "same-user", "low"), makeObs("b", 7, "same-user", "low")],
+      baseNow,
+    );
+    assert.equal(sameContributor.contributorCount, 1);
+    assert.equal(sameContributor.confidence, "low");
+
+    const independentAgree = deriveCurrentCondition(
+      spot,
+      [makeObs("c", 3, "user-1", "low"), makeObs("d", 7, "user-2", "low")],
+      baseNow,
+    );
+    assert.equal(independentAgree.contributorCount, 2);
+    assert.equal(independentAgree.confidence, "medium");
+
+    const disputed = deriveCurrentCondition(
+      spot,
+      [makeObs("e", 3, "user-1", "low"), makeObs("f", 6, "user-2", "high")],
+      baseNow,
+    );
+    assert.equal(disputed.hasDisagreement, true);
+    assert.equal(disputed.evidenceType, "unknown");
+    assert.equal(disputed.occupancy, "unknown");
+  });
+
+  it("rejects invalid observation timestamps and empty measurements", () => {
+    const empty = createObservationEvent({
+      spot,
+      occupancy: null,
+      noise: null,
+      nowMs: baseNow,
+    });
+    assert.equal(empty.ok, false);
+
+    const future = createObservationEvent({
+      spot,
+      occupancy: "low",
+      noise: null,
+      observedAtMs: baseNow + 5 * 60_000,
+      nowMs: baseNow,
+    });
+    assert.equal(future.ok, false);
+
+    const stalePublic = createObservationEvent({
+      spot,
+      occupancy: "low",
+      noise: null,
+      sourceClass: "student_report",
+      observedAtMs: baseNow - 20 * 60_000,
+      nowMs: baseNow,
+    });
+    assert.equal(stalePublic.ok, false);
+  });
+});
+
+describe("filters", () => {
+  it("excludes unknown values on hard filters unless includeUnknown is true", () => {
+    const nowMs = Date.parse("2026-12-14T15:00:00-05:00"); // Monday 3 PM EST
+    const observations = createSampleObservations(nowMs);
+    const conditions = new Map<string, CurrentConditionSummary>();
+    const schedules = new Map<string, ScheduleEvaluation>();
+
+    for (const spot of studyspots) {
+      conditions.set(spot.id, deriveCurrentCondition(spot, observations, nowMs));
+      schedules.set(spot.id, evaluateSpotSchedule(spot, nowMs));
+    }
+
+    const strictAccessible = filterSpots(studyspots, conditions, schedules, {
+      ...DEFAULT_FILTERS,
+      accessibleSeatingOnly: true,
+      includeUnknown: false,
+    });
+    assert.equal(
+      strictAccessible.some((spot) => spot.id === "wells-hall-b-alcove"),
+      false,
+    );
+
+    const withUnknown = filterSpots(studyspots, conditions, schedules, {
+      ...DEFAULT_FILTERS,
+      accessibleSeatingOnly: true,
+      includeUnknown: true,
+    });
+    assert.equal(
+      withUnknown.some((spot) => spot.id === "wells-hall-b-alcove"),
+      true,
+    );
+
+    assert.equal(
+      countActiveFilters({ ...DEFAULT_FILTERS, openNow: true, noise: "quiet" }),
+      2,
+    );
+  });
+});

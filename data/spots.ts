@@ -1,0 +1,673 @@
+import { CATEGORY_SCHEMA_VERSION, type ObservationEvent, type StudySpot } from "@/lib/spots/types";
+import { DEFAULT_TIMEZONE } from "@/lib/spots/constants";
+
+/**
+ * HOW TO ADD A NEW STUDY SPOT
+ * ---------------------------
+ * Add an entry to `studyspots` using `defineStudySpot({ ... })`.
+ * Only `id`, `name`, `buildingName`, and `lngLat` ([longitude, latitude]) are required.
+ * Any attribute you omit safely defaults to "unknown" per DEV_SPEC.md (never guessed).
+ *
+ * Example:
+ *   defineStudySpot({
+ *     id: "chem-3f-lounge",
+ *     name: "Chemistry Building — 3rd Floor Alcove",
+ *     buildingName: "Chemistry Building",
+ *     campusArea: "Central Campus",
+ *     floorLabel: "3rd floor",
+ *     spotType: "lounge",
+ *     lngLat: [-84.477, 42.725],
+ *     typicalNoise: "quiet",
+ *     privacy: "semi_private",
+ *     outlets: "limited",
+ *   })
+ */
+
+export type StudySpotInput = {
+  id: string;
+  name: string;
+  buildingName: string;
+  lngLat: [number, number];
+  revision?: number;
+  description?: string;
+  campus?: string;
+  campusArea?: StudySpot["campusArea"];
+  buildingId?: string;
+  floorLabel?: string;
+  roomOrArea?: string;
+  spotType?: StudySpot["spotType"];
+  coordinateAccuracy?: StudySpot["coordinateAccuracy"];
+  entranceNote?: string;
+  indoorDirections?: string;
+  typicalNoise?: StudySpot["typicalNoise"];
+  postedQuietRule?: StudySpot["postedQuietRule"];
+  privacy?: StudySpot["privacy"];
+  capacity?: Partial<StudySpot["capacity"]>;
+  outlets?: StudySpot["outlets"];
+  groupSuitability?: StudySpot["groupSuitability"];
+  maxGroupSize?: number | null;
+  access?: StudySpot["access"];
+  accessDetails?: string;
+  accessibility?: Partial<StudySpot["accessibility"]>;
+  hours?: Partial<StudySpot["hours"]>;
+  photos?: StudySpot["photos"];
+  amenitiesNote?: string | null;
+  verificationStatus?: StudySpot["verificationStatus"];
+  verificationSource?: string;
+  lastVerifiedAt?: string | null;
+  isSampleData?: boolean;
+};
+
+export function defineStudySpot(input: StudySpotInput): StudySpot {
+  const buildingId =
+    input.buildingId ??
+    input.buildingName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+
+  return {
+    id: input.id,
+    revision: input.revision ?? 1,
+    name: input.name,
+    description:
+      input.description ??
+      "Sample study spot entry. Update this description after on-site verification.",
+    campus: input.campus ?? "Michigan State University",
+    campusArea: input.campusArea ?? "Other / Unknown",
+    buildingId,
+    buildingName: input.buildingName,
+    floorLabel: input.floorLabel ?? "Floor unknown",
+    roomOrArea: input.roomOrArea ?? "Area not yet specified",
+    spotType: input.spotType ?? "unknown",
+    lngLat: input.lngLat,
+    coordinateAccuracy: input.coordinateAccuracy ?? "approximate",
+    entranceNote:
+      input.entranceNote ?? "Entrance details not yet verified on site.",
+    indoorDirections:
+      input.indoorDirections ?? "Indoor directions not yet verified.",
+    typicalNoise: input.typicalNoise ?? "unknown",
+    postedQuietRule: input.postedQuietRule ?? "unknown",
+    privacy: input.privacy ?? "unknown",
+    capacity: {
+      seats: input.capacity?.seats ?? null,
+      range: input.capacity?.range ?? null,
+      status: input.capacity?.status ?? "unknown",
+      boundaryNote:
+        input.capacity?.boundaryNote ??
+        "Observation boundary and seat count not yet verified.",
+    },
+    outlets: input.outlets ?? "unknown",
+    groupSuitability: input.groupSuitability ?? "unknown",
+    maxGroupSize: input.maxGroupSize ?? null,
+    access: input.access ?? ["unknown"],
+    accessDetails:
+      input.accessDetails ?? "Access rules have not been confirmed yet.",
+    accessibility: {
+      stepFreeEntrance: input.accessibility?.stepFreeEntrance ?? "unknown",
+      stepFreeRoute: input.accessibility?.stepFreeRoute ?? "unknown",
+      elevatorNeeded: input.accessibility?.elevatorNeeded ?? "unknown",
+      elevatorAvailable: input.accessibility?.elevatorAvailable ?? "unknown",
+      accessibleSeating: input.accessibility?.accessibleSeating ?? "unknown",
+      accessibleRestroomNearby:
+        input.accessibility?.accessibleRestroomNearby ?? "unknown",
+      sensoryNotes: input.accessibility?.sensoryNotes ?? null,
+      details:
+        input.accessibility?.details ??
+        "Accessibility features have not been verified on site yet.",
+    },
+    hours: {
+      timezone: input.hours?.timezone ?? DEFAULT_TIMEZONE,
+      status: input.hours?.status ?? "unknown",
+      weekly: input.hours?.weekly ?? [],
+      exceptions: input.hours?.exceptions ?? [],
+      displaySummary: input.hours?.displaySummary ?? "Hours unknown",
+      source: input.hours?.source ?? "Unverified sample placeholder",
+      lastVerifiedAt: input.hours?.lastVerifiedAt ?? null,
+    },
+    photos: input.photos ?? [
+      {
+        alt: `${input.name} placeholder image`,
+        caption: "No verified photos uploaded yet.",
+        status: "placeholder",
+      },
+    ],
+    amenitiesNote: input.amenitiesNote ?? null,
+    verificationStatus: input.verificationStatus ?? "sample_unverified",
+    verificationSource:
+      input.verificationSource ?? "Prototype sample dataset (unverified)",
+    lastVerifiedAt: input.lastVerifiedAt ?? null,
+    isSampleData: input.isSampleData ?? true,
+  };
+}
+
+/**
+ * Sample MSU study spots for Phase 1 prototyping.
+ * All entries are marked `sample_unverified` until verified on campus per DEV_SPEC.md section 1 & 13.
+ */
+export const studyspots: StudySpot[] = [
+  defineStudySpot({
+    id: "msu-library-2w-quiet",
+    name: "Main Library — 2nd Floor West Quiet Zone",
+    buildingName: "Main Library",
+    campusArea: "Central Campus",
+    floorLabel: "2nd floor (West Wing)",
+    roomOrArea: "West reading carrels & long tables",
+    spotType: "library_floor",
+    lngLat: [-84.4828, 42.7309],
+    coordinateAccuracy: "building_centroid",
+    description:
+      "Individual study carrels and quiet tables suited for focused solo work.",
+    entranceNote: "Enter via the north Circle Drive doors or south Red Cedar doors.",
+    indoorDirections:
+      "Take the West Wing stairs or elevators to the 2nd floor and turn west toward the carrel rows.",
+    typicalNoise: "quiet",
+    postedQuietRule: "quiet_zone",
+    privacy: "semi_private",
+    capacity: {
+      range: [40, 60],
+      status: "estimated",
+      boundaryNote: "Includes west carrels and outer window tables only.",
+    },
+    outlets: "widely_available",
+    groupSuitability: "individual_only",
+    maxGroupSize: 1,
+    access: ["public"],
+    accessDetails: "Open to visitors during regular daytime hours; Spartan ID may be required late night.",
+    accessibility: {
+      stepFreeEntrance: "yes",
+      stepFreeRoute: "yes",
+      elevatorNeeded: "yes",
+      elevatorAvailable: "yes",
+      accessibleSeating: "yes",
+      accessibleRestroomNearby: "yes",
+      sensoryNotes: "Low background hum from HVAC; steady overhead lighting.",
+      details: "Sample profile: elevator access from main lobby to 2nd floor.",
+    },
+    hours: {
+      status: "scheduled",
+      weekly: [
+        { days: [0, 1, 2, 3, 4], openTime: "07:30", closeTime: "02:00" },
+        { days: [5], openTime: "07:30", closeTime: "20:00" },
+        { days: [6], openTime: "10:00", closeTime: "20:00" },
+      ],
+      displaySummary: "Sun–Thu 7:30 AM–2:00 AM · Fri 7:30 AM–8:00 PM · Sat 10:00 AM–8:00 PM (sample)",
+      source: "Sample schedule placeholder (verify before publishing)",
+    },
+    amenitiesNote: "Nearby water refill station and restrooms by the West Wing elevators.",
+  }),
+
+  defineStudySpot({
+    id: "msu-library-1e-collab",
+    name: "Main Library — 1st Floor Collaborative Commons",
+    buildingName: "Main Library",
+    campusArea: "Central Campus",
+    floorLabel: "1st floor (East Wing)",
+    roomOrArea: "Open booth & group table area",
+    spotType: "lounge",
+    lngLat: [-84.4821, 42.7307],
+    coordinateAccuracy: "building_centroid",
+    description:
+      "Open group tables and booths near coffee and printers for collaborative sessions.",
+    entranceNote: "Use the main north or south library entrance.",
+    indoorDirections: "Keep straight past the service desk into the East Commons.",
+    typicalNoise: "conversational",
+    postedQuietRule: "conversation_allowed",
+    privacy: "open",
+    capacity: {
+      range: [50, 80],
+      status: "estimated",
+      boundaryNote: "Open commons seating east of the main service desk.",
+    },
+    outlets: "widely_available",
+    groupSuitability: "mixed",
+    maxGroupSize: 6,
+    access: ["public"],
+    accessDetails: "Open seating without reservation; late-night ID policy unverified.",
+    accessibility: {
+      stepFreeEntrance: "yes",
+      stepFreeRoute: "yes",
+      elevatorNeeded: "no",
+      elevatorAvailable: "yes",
+      accessibleSeating: "yes",
+      accessibleRestroomNearby: "yes",
+      sensoryNotes: "Moderate foot traffic and cafe sound.",
+      details: "Ground-level access from the main lobby.",
+    },
+    hours: {
+      status: "scheduled",
+      weekly: [
+        { days: [0, 1, 2, 3, 4], openTime: "07:30", closeTime: "02:00" },
+        { days: [5], openTime: "07:30", closeTime: "20:00" },
+        { days: [6], openTime: "10:00", closeTime: "20:00" },
+      ],
+      displaySummary: "Sun–Thu 7:30 AM–2:00 AM · Fri–Sat 8:00 PM close (sample)",
+      source: "Sample schedule placeholder (verify before publishing)",
+    },
+    amenitiesNote: "Sparty's cafe and campus printers nearby.",
+  }),
+
+  defineStudySpot({
+    id: "stem-2f-atrium",
+    name: "STEM Teaching & Learning Facility — 2nd Floor Lounge",
+    buildingName: "STEM Teaching & Learning Facility",
+    campusArea: "Central Campus",
+    floorLabel: "2nd floor",
+    roomOrArea: "North window lounge & whiteboard tables",
+    spotType: "lounge",
+    lngLat: [-84.481, 42.7248],
+    coordinateAccuracy: "building_centroid",
+    description:
+      "Bright open tables overlooking Shaw Lane with whiteboards and power strips.",
+    entranceNote: "Main entrance on the north side off Red Cedar Road / Shaw Lane.",
+    indoorDirections:
+      "Use the central grand staircase or west elevators up to the 2nd floor landing.",
+    typicalNoise: "conversational",
+    postedQuietRule: "none",
+    privacy: "shared",
+    capacity: {
+      seats: 36,
+      status: "estimated",
+      boundaryNote: "Open lounge tables along the 2nd floor north overlook.",
+    },
+    outlets: "widely_available",
+    groupSuitability: "small_group_friendly",
+    maxGroupSize: 4,
+    access: ["msu_affiliation_required"],
+    accessDetails: "Open academic building during class hours; evening access may require MSU ID.",
+    accessibility: {
+      stepFreeEntrance: "yes",
+      stepFreeRoute: "yes",
+      elevatorNeeded: "yes",
+      elevatorAvailable: "yes",
+      accessibleSeating: "yes",
+      accessibleRestroomNearby: "yes",
+      sensoryNotes: "Natural daylight; echoey atrium acoustics between classes.",
+      details: "Step-free atrium entrance and passenger elevators.",
+    },
+    hours: {
+      status: "scheduled",
+      weekly: [
+        { days: [1, 2, 3, 4, 5], openTime: "07:00", closeTime: "22:00" },
+        { days: [0, 6], openTime: "09:00", closeTime: "20:00" },
+      ],
+      displaySummary: "Mon–Fri 7:00 AM–10:00 PM · Sat–Sun 9:00 AM–8:00 PM (sample)",
+      source: "Sample schedule placeholder (verify before publishing)",
+    },
+    amenitiesNote: "Mobile whiteboards and natural light.",
+  }),
+
+  defineStudySpot({
+    id: "wells-hall-b-alcove",
+    name: "Wells Hall — B-Wing Study Alcove",
+    buildingName: "Wells Hall",
+    campusArea: "Central Campus",
+    floorLabel: "2nd floor",
+    roomOrArea: "B-Wing hallway bench & alcove tables",
+    spotType: "lounge",
+    lngLat: [-84.4815, 42.7273],
+    coordinateAccuracy: "building_centroid",
+    description:
+      "Compact nook convenient between lectures in Wells Hall; building hours need verification.",
+    entranceNote: "Enter from Red Cedar Road near the B-Wing bridge.",
+    indoorDirections: "Head up one level in B-Wing toward the central corridor overlook.",
+    typicalNoise: "quiet",
+    postedQuietRule: "none",
+    privacy: "semi_private",
+    outlets: "limited",
+    groupSuitability: "small_group_friendly",
+    maxGroupSize: 3,
+    access: ["public"],
+    accessDetails: "Academic building; quiet between class changeovers.",
+    accessibility: {
+      stepFreeEntrance: "yes",
+      stepFreeRoute: "yes",
+      elevatorNeeded: "yes",
+      elevatorAvailable: "yes",
+      accessibleSeating: "unknown",
+      accessibleRestroomNearby: "yes",
+      details: "Elevator reaches 2nd floor; table clearance not yet measured.",
+    },
+    hours: {
+      status: "unknown",
+      displaySummary: "Building hours unverified (sample)",
+      source: "Pending verification",
+    },
+  }),
+
+  defineStudySpot({
+    id: "minskoff-2f-tables",
+    name: "Minskoff Pavilion — 2nd Floor Atrium Tables",
+    buildingName: "Edward J. Minskoff Pavilion",
+    campusArea: "North Campus",
+    floorLabel: "2nd floor",
+    roomOrArea: "Overlook tables outside classrooms",
+    spotType: "lounge",
+    lngLat: [-84.4748, 42.7304],
+    coordinateAccuracy: "building_centroid",
+    description:
+      "Modern study tables overlooking the Minskoff atrium; lively before/after business classes.",
+    entranceNote: "Enter via Bogue Street or the Shaw Lane plaza doors.",
+    indoorDirections: "Take the atrium stairs or east elevator to the 2nd floor.",
+    typicalNoise: "conversational",
+    postedQuietRule: "none",
+    privacy: "open",
+    capacity: {
+      range: [25, 35],
+      status: "estimated",
+      boundaryNote: "2nd floor open atrium tables only (excludes reservable team rooms).",
+    },
+    outlets: "widely_available",
+    groupSuitability: "mixed",
+    maxGroupSize: 4,
+    access: ["public"],
+    accessDetails: "Public access during business building hours; team rooms require reservation.",
+    accessibility: {
+      stepFreeEntrance: "yes",
+      stepFreeRoute: "yes",
+      elevatorNeeded: "yes",
+      elevatorAvailable: "yes",
+      accessibleSeating: "yes",
+      accessibleRestroomNearby: "yes",
+      details: "Step-free atrium access with wide circulation paths.",
+    },
+    hours: {
+      status: "scheduled",
+      weekly: [
+        { days: [1, 2, 3, 4, 5], openTime: "07:00", closeTime: "21:30" },
+        { days: [0, 6], openTime: "10:00", closeTime: "18:00" },
+      ],
+      displaySummary: "Mon–Fri 7:00 AM–9:30 PM · Sat–Sun 10:00 AM–6:00 PM (sample)",
+      source: "Sample schedule placeholder (verify before publishing)",
+    },
+    amenitiesNote: "Panera / café counter on ground floor during daytime.",
+  }),
+
+  defineStudySpot({
+    id: "union-heritage-lounge",
+    name: "MSU Union — 2nd Floor Lounge",
+    buildingName: "MSU Union",
+    campusArea: "North Campus",
+    floorLabel: "2nd floor",
+    roomOrArea: "Lounge seating overlooking Grand River Ave",
+    spotType: "lounge",
+    lngLat: [-84.4827, 42.7336],
+    coordinateAccuracy: "building_centroid",
+    description:
+      "Comfortable lounge armchairs and shared study tables near campus dining.",
+    entranceNote: "Enter from Grand River Avenue or the Abbot Road plaza.",
+    indoorDirections: "Take the central staircase or elevator near the food court to the 2nd floor.",
+    typicalNoise: "quiet",
+    postedQuietRule: "none",
+    privacy: "shared",
+    outlets: "limited",
+    groupSuitability: "mixed",
+    access: ["public"],
+    accessDetails: "Open to students and guests during Union operating hours.",
+    accessibility: {
+      stepFreeEntrance: "yes",
+      stepFreeRoute: "yes",
+      elevatorNeeded: "yes",
+      elevatorAvailable: "yes",
+      accessibleSeating: "unknown",
+      accessibleRestroomNearby: "yes",
+      details: "Main elevator serves 2nd floor; seating layout varies.",
+    },
+    hours: {
+      status: "scheduled",
+      weekly: [
+        { days: [0, 1, 2, 3, 4, 5, 6], openTime: "07:00", closeTime: "23:00" },
+      ],
+      displaySummary: "Daily 7:00 AM–11:00 PM (sample)",
+      source: "Sample schedule placeholder (verify before publishing)",
+    },
+  }),
+
+  defineStudySpot({
+    id: "comm-arts-atrium",
+    name: "Communication Arts & Sciences — Atrium Nook",
+    buildingName: "Communication Arts & Sciences",
+    campusArea: "South Campus",
+    floorLabel: "Ground floor",
+    roomOrArea: "Central atrium seating pods",
+    spotType: "cafe_area",
+    lngLat: [-84.4796, 42.7235],
+    coordinateAccuracy: "building_centroid",
+    description:
+      "Ground-floor tables in South Campus with quick food access nearby.",
+    entranceNote: "Enter from Wilson Road or Trowbridge Road side.",
+    indoorDirections: "Tables sit immediately inside the main central atrium.",
+    typicalNoise: "conversational",
+    postedQuietRule: "conversation_allowed",
+    privacy: "open",
+    outlets: "limited",
+    groupSuitability: "small_group_friendly",
+    maxGroupSize: 4,
+    access: ["public"],
+    accessDetails: "Open during academic building hours.",
+    accessibility: {
+      stepFreeEntrance: "yes",
+      stepFreeRoute: "yes",
+      elevatorNeeded: "no",
+      elevatorAvailable: "yes",
+      accessibleSeating: "yes",
+      accessibleRestroomNearby: "yes",
+      details: "Ground-floor entry directly into the atrium.",
+    },
+    hours: {
+      status: "scheduled",
+      weekly: [
+        { days: [1, 2, 3, 4, 5], openTime: "07:30", closeTime: "21:00" },
+      ],
+      displaySummary: "Mon–Fri 7:30 AM–9:00 PM · Weekends unknown (sample)",
+      source: "Sample schedule placeholder (verify before publishing)",
+    },
+  }),
+
+  defineStudySpot({
+    id: "brody-lower-study",
+    name: "Brody Hall — Lower Level Study Room",
+    buildingName: "Brody Hall",
+    campusArea: "West Campus",
+    floorLabel: "Lower level",
+    roomOrArea: "Quiet enclosed study room",
+    spotType: "study_room",
+    lngLat: [-84.4962, 42.7318],
+    coordinateAccuracy: "building_centroid",
+    description:
+      "Enclosed quiet study space in Brody Neighborhood away from the main dining floor.",
+    entranceNote: "Main Brody Hall courtyard entrance.",
+    indoorDirections: "Take the main elevator or stairs down one level past the dining entrance.",
+    typicalNoise: "silent",
+    postedQuietRule: "silent_zone",
+    privacy: "private",
+    capacity: {
+      seats: 12,
+      status: "estimated",
+      boundaryNote: "Single enclosed study room on the lower level.",
+    },
+    outlets: "widely_available",
+    groupSuitability: "individual_only",
+    maxGroupSize: 2,
+    access: ["building_restricted", "msu_affiliation_required"],
+    accessDetails: "MSU student / resident access may apply during evening hours.",
+    accessibility: {
+      stepFreeEntrance: "yes",
+      stepFreeRoute: "yes",
+      elevatorNeeded: "yes",
+      elevatorAvailable: "yes",
+      accessibleSeating: "yes",
+      accessibleRestroomNearby: "yes",
+      details: "Lower level reachable via central passenger elevator.",
+    },
+    hours: {
+      status: "scheduled",
+      weekly: [
+        { days: [0, 1, 2, 3, 4, 5, 6], openTime: "07:00", closeTime: "23:30" },
+      ],
+      displaySummary: "Daily 7:00 AM–11:30 PM (sample)",
+      source: "Sample schedule placeholder (verify before publishing)",
+    },
+  }),
+];
+
+/**
+ * Generates clearly labeled sample observations relative to `referenceTimeMs`
+ * so recent, aging, expired, and disputed condition states can be explored in the prototype.
+ */
+export function createSampleObservations(
+  referenceTimeMs: number,
+): ObservationEvent[] {
+  const minutesAgoIso = (minutes: number) =>
+    new Date(referenceTimeMs - minutes * 60_000).toISOString();
+
+  return [
+    {
+      id: "sample-obs-lib-2w-1",
+      schemaVersion: CATEGORY_SCHEMA_VERSION,
+      idempotencyKey: "sample-lib-2w-1",
+      spotId: "msu-library-2w-quiet",
+      spotRevision: 1,
+      kind: "both",
+      occupancy: "low",
+      noise: "quiet",
+      approximateCount: null,
+      countMethod: null,
+      observedAt: minutesAgoIso(6),
+      receivedAt: minutesAgoIso(6),
+      timezone: DEFAULT_TIMEZONE,
+      sourceClass: "trained_verifier",
+      collectionMethod: "sample_seed",
+      contributorRef: "sample-verifier-1",
+      validationResult: "valid",
+      qualityFlags: ["sample_data"],
+      isSampleData: true,
+    },
+    {
+      id: "sample-obs-stem-1",
+      schemaVersion: CATEGORY_SCHEMA_VERSION,
+      idempotencyKey: "sample-stem-1",
+      spotId: "stem-2f-atrium",
+      spotRevision: 1,
+      kind: "both",
+      occupancy: "moderate",
+      noise: "conversational",
+      approximateCount: null,
+      countMethod: null,
+      observedAt: minutesAgoIso(4),
+      receivedAt: minutesAgoIso(4),
+      timezone: DEFAULT_TIMEZONE,
+      sourceClass: "trained_verifier",
+      collectionMethod: "sample_seed",
+      contributorRef: "sample-verifier-1",
+      validationResult: "valid",
+      qualityFlags: ["sample_data"],
+      isSampleData: true,
+    },
+    {
+      id: "sample-obs-stem-2",
+      schemaVersion: CATEGORY_SCHEMA_VERSION,
+      idempotencyKey: "sample-stem-2",
+      spotId: "stem-2f-atrium",
+      spotRevision: 1,
+      kind: "occupancy",
+      occupancy: "moderate",
+      noise: null,
+      approximateCount: null,
+      countMethod: null,
+      observedAt: minutesAgoIso(9),
+      receivedAt: minutesAgoIso(9),
+      timezone: DEFAULT_TIMEZONE,
+      sourceClass: "trained_verifier",
+      collectionMethod: "sample_seed",
+      contributorRef: "sample-verifier-2",
+      validationResult: "valid",
+      qualityFlags: ["sample_data"],
+      isSampleData: true,
+    },
+    {
+      id: "sample-obs-minskoff-1",
+      schemaVersion: CATEGORY_SCHEMA_VERSION,
+      idempotencyKey: "sample-minskoff-1",
+      spotId: "minskoff-2f-tables",
+      spotRevision: 1,
+      kind: "both",
+      occupancy: "high",
+      noise: "conversational",
+      approximateCount: null,
+      countMethod: null,
+      observedAt: minutesAgoIso(19),
+      receivedAt: minutesAgoIso(19),
+      timezone: DEFAULT_TIMEZONE,
+      sourceClass: "student_report",
+      collectionMethod: "sample_seed",
+      contributorRef: "sample-contributor-1",
+      validationResult: "valid",
+      qualityFlags: ["sample_data"],
+      isSampleData: true,
+    },
+    {
+      id: "sample-obs-lib-1e-1",
+      schemaVersion: CATEGORY_SCHEMA_VERSION,
+      idempotencyKey: "sample-lib-1e-1",
+      spotId: "msu-library-1e-collab",
+      spotRevision: 1,
+      kind: "occupancy",
+      occupancy: "low",
+      noise: null,
+      approximateCount: null,
+      countMethod: null,
+      observedAt: minutesAgoIso(5),
+      receivedAt: minutesAgoIso(5),
+      timezone: DEFAULT_TIMEZONE,
+      sourceClass: "student_report",
+      collectionMethod: "sample_seed",
+      contributorRef: "sample-contributor-2",
+      validationResult: "valid",
+      qualityFlags: ["sample_data"],
+      isSampleData: true,
+    },
+    {
+      id: "sample-obs-lib-1e-2",
+      schemaVersion: CATEGORY_SCHEMA_VERSION,
+      idempotencyKey: "sample-lib-1e-2",
+      spotId: "msu-library-1e-collab",
+      spotRevision: 1,
+      kind: "occupancy",
+      occupancy: "high",
+      noise: null,
+      approximateCount: null,
+      countMethod: null,
+      observedAt: minutesAgoIso(8),
+      receivedAt: minutesAgoIso(8),
+      timezone: DEFAULT_TIMEZONE,
+      sourceClass: "student_report",
+      collectionMethod: "sample_seed",
+      contributorRef: "sample-contributor-3",
+      validationResult: "valid",
+      qualityFlags: ["sample_data"],
+      isSampleData: true,
+    },
+    {
+      id: "sample-obs-union-expired",
+      schemaVersion: CATEGORY_SCHEMA_VERSION,
+      idempotencyKey: "sample-union-expired",
+      spotId: "union-heritage-lounge",
+      spotRevision: 1,
+      kind: "both",
+      occupancy: "low",
+      noise: "quiet",
+      approximateCount: null,
+      countMethod: null,
+      observedAt: minutesAgoIso(45),
+      receivedAt: minutesAgoIso(45),
+      timezone: DEFAULT_TIMEZONE,
+      sourceClass: "trained_verifier",
+      collectionMethod: "sample_seed",
+      contributorRef: "sample-verifier-1",
+      validationResult: "valid",
+      qualityFlags: ["sample_data"],
+      isSampleData: true,
+    },
+  ];
+}
