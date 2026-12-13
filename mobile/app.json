@@ -7,6 +7,11 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#000000",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0B3027"
+    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.spartanstudy.app",
@@ -17,7 +22,7 @@
     "android": {
       "package": "com.spartanstudy.app",
       "adaptiveIcon": {
-        "backgroundColor": "#0F241A",
+        "backgroundColor": "#0B3027",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -33,6 +38,15 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "SpartanStudy optionally shows your location on campus to help you find nearby study spots."
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#0B3027"
         }
       ]
     ],

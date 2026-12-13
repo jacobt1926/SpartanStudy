@@ -24,8 +24,6 @@ import type {
   CampusArea,
   GroupSuitability,
   NoiseLevel,
-  OccupancyFilter,
-  OutletAvailability,
   PrivacyLevel,
   SpotFilters,
   SpotType,
@@ -69,12 +67,6 @@ const PRIVACY_OPTIONS: Option<PrivacyLevel | "all">[] = [
   { value: "open", label: PRIVACY_LABELS.open },
 ];
 
-const OUTLET_OPTIONS: Option<OutletAvailability | "all">[] = [
-  { value: "all", label: "Any outlets" },
-  { value: "widely_available", label: "Widely available" },
-  { value: "limited", label: "Limited" },
-];
-
 const GROUP_OPTIONS: Option<GroupSuitability | "all">[] = [
   { value: "all", label: "Any group size" },
   { value: "individual_only", label: GROUP_LABELS.individual_only },
@@ -91,12 +83,6 @@ const SPOT_TYPE_OPTIONS: Option<SpotType | "all">[] = [
   { value: "cafe_area", label: SPOT_TYPE_LABELS.cafe_area },
   { value: "classroom", label: SPOT_TYPE_LABELS.classroom },
   { value: "outdoor", label: SPOT_TYPE_LABELS.outdoor },
-];
-
-const OCCUPANCY_OPTIONS: Option<OccupancyFilter>[] = [
-  { value: "any", label: "Any occupancy" },
-  { value: "empty_or_low", label: "Empty or Low (reported)" },
-  { value: "up_to_moderate", label: "Empty–Moderate (reported)" },
 ];
 
 function FilterPillRow<T extends string>({
@@ -225,20 +211,6 @@ export function FilterModal({
             value={filters.privacy}
             options={PRIVACY_OPTIONS}
             onSelect={(privacy) => onChange({ ...filters, privacy })}
-          />
-
-          <FilterPillRow
-            label="Reported occupancy (fresh ≤ 30 min)"
-            value={filters.occupancy}
-            options={OCCUPANCY_OPTIONS}
-            onSelect={(occupancy) => onChange({ ...filters, occupancy })}
-          />
-
-          <FilterPillRow
-            label="Power outlets"
-            value={filters.outlets}
-            options={OUTLET_OPTIONS}
-            onSelect={(outlets) => onChange({ ...filters, outlets })}
           />
 
           <FilterPillRow

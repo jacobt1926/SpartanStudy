@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Animated, StyleSheet, View } from "react-native";
 import { DEFAULT_FILTERS } from "@/lib/spots/constants";
 import { countActiveFilters, filterSpots } from "@/lib/spots/filters";
 import { deriveCurrentCondition } from "@/lib/spots/observations";
@@ -16,7 +16,10 @@ import { COLORS } from "../theme";
 import { CampusMapView } from "./CampusMapView";
 import { DiscoveryHeader, type DiscoveryViewMode } from "./DiscoveryHeader";
 import { FilterModal } from "./FilterModal";
-import { SpotBottomSheet } from "./SpotBottomSheet";
+import {
+  SHEET_DISMISSED_HEIGHT,
+  SpotBottomSheet,
+} from "./SpotBottomSheet";
 import { SpotDetailModal } from "./SpotDetailModal";
 import { SpotListView } from "./SpotListView";
 
@@ -32,6 +35,16 @@ export function StudyExplorerMobile() {
   const [recordedObservations, setRecordedObservations] = useState<
     ObservationEvent[]
   >([]);
+  const sheetVisibleHeight = useRef(
+    new Animated.Value(SHEET_DISMISSED_HEIGHT),
+  ).current;
+
+  useEffect(() => {
+    if (viewMode !== "map") {
+      sheetVisibleHeight.stopAnimation();
+      sheetVisibleHeight.setValue(SHEET_DISMISSED_HEIGHT);
+    }
+  }, [viewMode, sheetVisibleHeight]);
 
   const sampleObservations = useMemo(
     () => spotRepository.getSampleObservations(nowMs),
@@ -83,9 +96,6 @@ export function StudyExplorerMobile() {
   const selectedSchedule = selectedSpot
     ? schedulesById.get(selectedSpot.id)
     : undefined;
-  const hasSpotSheet =
-    viewMode === "map" &&
-    Boolean(selectedSpot && selectedCondition && selectedSchedule);
 
   const detailSpot =
     initialSpots.find((spot) => spot.id === detailSpotId) ?? null;
@@ -117,15 +127,13 @@ export function StudyExplorerMobile() {
         onViewModeChange={setViewMode}
         activeFilterCount={activeFilterCount}
         onOpenFilters={() => setIsFilterOpen(true)}
-        resultCount={filteredSpots.length}
-        totalCount={initialSpots.length}
       />
 
       {viewMode === "map" ? (
         <CampusMapView
           spots={filteredSpots}
           selectedSpotId={visibleSelectedSpotId}
-          hasBottomSheet={hasSpotSheet}
+          sheetVisibleHeight={sheetVisibleHeight}
           onSelectSpot={setSelectedSpotId}
         />
       ) : (
@@ -147,12 +155,12 @@ export function StudyExplorerMobile() {
         />
       )}
 
-      {hasSpotSheet && selectedSpot && selectedCondition && selectedSchedule && (
+      {viewMode === "map" && (
         <SpotBottomSheet
-          key={selectedSpot.id}
           spot={selectedSpot}
           condition={selectedCondition}
           schedule={selectedSchedule}
+          sheetVisibleHeight={sheetVisibleHeight}
           onAddObservation={handleAddObservation}
           onClose={() => setSelectedSpotId(null)}
         />

@@ -3,18 +3,10 @@ import { StyleSheet, Text, View } from "react-native";
 import { NOISE_LABELS, PRIVACY_LABELS } from "@/lib/spots/constants";
 import type {
   CurrentConditionSummary,
-  OutletAvailability,
   ScheduleEvaluation,
   StudySpot,
 } from "@/lib/spots/types";
 import { COLORS, RADII } from "../theme";
-
-const COMPACT_OUTLET_LABELS: Record<OutletAvailability, string> = {
-  widely_available: "Many outlets",
-  limited: "Some outlets",
-  none: "No outlets",
-  unknown: "Outlets unknown",
-};
 
 export function ScheduleBadge({ schedule }: { schedule: ScheduleEvaluation }) {
   const palette =
@@ -94,7 +86,6 @@ export function SpotAttributeChips({ spot }: { spot: StudySpot }) {
   const chips = [
     NOISE_LABELS[spot.typicalNoise],
     PRIVACY_LABELS[spot.privacy],
-    COMPACT_OUTLET_LABELS[spot.outlets],
   ];
 
   return (

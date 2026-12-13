@@ -1,5 +1,5 @@
 import React from "react";
-import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { FlatList, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type {
   CurrentConditionSummary,
@@ -8,10 +8,11 @@ import type {
 } from "@/lib/spots/types";
 import { COLORS, RADII } from "../theme";
 import {
-  ConditionNotice,
   ScheduleBadge,
   SpotAttributeChips,
 } from "./SpotBadges";
+
+const BRAND_STACKED_LOGO = require("../../assets/brand/SpartanStudy-stacked-on-dark.png");
 
 type SpotListViewProps = {
   spots: StudySpot[];
@@ -28,7 +29,6 @@ type SpotListViewProps = {
 export function SpotListView({
   spots,
   selectedSpotId,
-  conditionsById,
   schedulesById,
   includeUnknown,
   onSelectAndOpenDetails,
@@ -42,6 +42,15 @@ export function SpotListView({
     return (
       <View style={styles.emptyWrap}>
         <View style={styles.emptyCard}>
+          <View style={styles.emptyBrandWrap}>
+            <Image
+              source={BRAND_STACKED_LOGO}
+              style={styles.emptyBrandLogo}
+              resizeMode="contain"
+              accessibilityRole="image"
+              accessibilityLabel="SpartanStudy"
+            />
+          </View>
           <Text style={styles.emptyTitle}>No matching study spots</Text>
           <Text style={styles.emptyText}>
             Spots with unverified or unknown attributes are hidden when strict
@@ -92,7 +101,6 @@ export function SpotListView({
       ItemSeparatorComponent={() => <View style={styles.separator} />}
       renderItem={({ item: spot }) => {
         const schedule = schedulesById.get(spot.id);
-        const condition = conditionsById.get(spot.id);
         const isSelected = spot.id === selectedSpotId;
 
         return (
@@ -114,8 +122,6 @@ export function SpotListView({
             <Text style={styles.cardLocation}>
               {spot.buildingName} · {spot.floorLabel} · {spot.campusArea}
             </Text>
-
-            {condition && <ConditionNotice condition={condition} compact />}
 
             <View style={styles.cardBottom}>
               <SpotAttributeChips spot={spot} />
@@ -224,6 +230,15 @@ const styles = StyleSheet.create({
     gap: 10,
     borderWidth: 1,
     borderColor: COLORS.borderSubtle,
+  },
+  emptyBrandWrap: {
+    alignItems: "center",
+    marginBottom: 4,
+  },
+  emptyBrandLogo: {
+    height: 68,
+    width: undefined,
+    aspectRatio: 1800 / 1189,
   },
   emptyTitle: {
     fontSize: 18,

@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Alert,
+  Animated,
+  Image,
   Platform,
   Pressable,
   StyleSheet,
@@ -14,11 +16,12 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { StudySpot } from "@/lib/spots/types";
 import { COLORS, RADII } from "../theme";
+import { getSheetPeekVisibleHeight } from "./SpotBottomSheet";
 
 type CampusMapViewProps = {
   spots: StudySpot[];
   selectedSpotId: string | null;
-  hasBottomSheet: boolean;
+  sheetVisibleHeight: Animated.Value;
   onSelectSpot: (spotId: string | null) => void;
 };
 
@@ -29,6 +32,45 @@ const MSU_INITIAL_REGION: Region = {
   longitudeDelta: 0.017,
 };
 
+// Keep the camera within Greater MSU / East Lansing (matching the original web bounds).
+const MSU_BOUNDS = {
+  minLatitude: 42.695,
+  maxLatitude: 42.752,
+  minLongitude: -84.525,
+  maxLongitude: -84.438,
+} as const;
+
+const BOUNDS_EPSILON = 0.0001;
+const BRAND_SYMBOL_LOGO = require("../../assets/brand/SpartanStudy-symbol-on-dark.png");
+
+const IOS_CAMERA_ZOOM_RANGE = {
+  minCenterCoordinateDistance: 250,
+  maxCenterCoordinateDistance: 15000,
+  animated: false,
+} as const;
+
+function isWithinCampusBounds(latitude: number, longitude: number) {
+  return (
+    latitude >= MSU_BOUNDS.minLatitude &&
+    latitude <= MSU_BOUNDS.maxLatitude &&
+    longitude >= MSU_BOUNDS.minLongitude &&
+    longitude <= MSU_BOUNDS.maxLongitude
+  );
+}
+
+function clampCoordinateToBounds(latitude: number, longitude: number) {
+  return {
+    latitude: Math.min(
+      MSU_BOUNDS.maxLatitude,
+      Math.max(MSU_BOUNDS.minLatitude, latitude),
+    ),
+    longitude: Math.min(
+      MSU_BOUNDS.maxLongitude,
+      Math.max(MSU_BOUNDS.minLongitude, longitude),
+    ),
+  };
+}
+
 /**
  * Native map boundary using Apple Maps (iOS) / Google Maps (Android) in Expo Go.
  * Replace this wrapper with `@rnmapbox/maps` when using a custom native dev build.
@@ -36,7 +78,7 @@ const MSU_INITIAL_REGION: Region = {
 export function CampusMapView({
   spots,
   selectedSpotId,
-  hasBottomSheet,
+  sheetVisibleHeight,
   onSelectSpot,
 }: CampusMapViewProps) {
   const mapRef = useRef<MapView | null>(null);
@@ -90,6 +132,14 @@ export function CampusMapView({
         accuracy: Location.Accuracy.Balanced,
       });
 
+      if (!isWithinCampusBounds(pos.coords.latitude, pos.coords.longitude)) {
+        Alert.alert(
+          "Outside MSU campus area",
+          "Your current location is outside the MSU campus map bounds.",
+        );
+        return;
+      }
+
       mapRef.current?.animateToRegion(
         {
           latitude: pos.coords.latitude,
@@ -115,6 +165,40 @@ export function CampusMapView({
     mapRef.current?.animateToRegion(MSU_INITIAL_REGION, 350);
   };
 
+  const handleRegionChangeComplete = (region: Region) => {
+    const outOfLat =
+      region.latitude < MSU_BOUNDS.minLatitude - BOUNDS_EPSILON ||
+      region.latitude > MSU_BOUNDS.maxLatitude + BOUNDS_EPSILON;
+    const outOfLng =
+      region.longitude < MSU_BOUNDS.minLongitude - BOUNDS_EPSILON ||
+      region.longitude > MSU_BOUNDS.maxLongitude + BOUNDS_EPSILON;
+
+    if (!outOfLat && !outOfLng) return;
+
+    const clamped = clampCoordinateToBounds(region.latitude, region.longitude);
+    mapRef.current?.animateToRegion(
+      {
+        latitude: clamped.latitude,
+        longitude: clamped.longitude,
+        latitudeDelta: region.latitudeDelta,
+        longitudeDelta: region.longitudeDelta,
+      },
+      250,
+    );
+  };
+
+  const restingBottom = Math.max(insets.bottom, 18) + 18;
+  const peekVisibleHeight = getSheetPeekVisibleHeight(insets.bottom);
+  const peekBottom = peekVisibleHeight + 16;
+  const buttonLift = Math.max(0, peekBottom - restingBottom);
+  const liftStartHeight = Math.min(restingBottom - 16, peekVisibleHeight - 1);
+
+  const buttonsTranslateY = sheetVisibleHeight.interpolate({
+    inputRange: [liftStartHeight, peekVisibleHeight],
+    outputRange: [0, -buttonLift],
+    extrapolate: "clamp",
+  });
+
   return (
     <View style={styles.container}>
       <MapView
@@ -122,12 +206,18 @@ export function CampusMapView({
         style={StyleSheet.absoluteFill}
         provider={PROVIDER_DEFAULT}
         initialRegion={MSU_INITIAL_REGION}
+        cameraZoomRange={
+          Platform.OS === "ios" ? IOS_CAMERA_ZOOM_RANGE : undefined
+        }
+        minZoomLevel={Platform.OS === "android" ? 12.5 : undefined}
+        maxZoomLevel={Platform.OS === "android" ? 19 : undefined}
         userInterfaceStyle="dark"
         showsUserLocation={hasLocationPermission}
         showsMyLocationButton={false}
         showsCompass={false}
         rotateEnabled={false}
         pitchEnabled={false}
+        onRegionChangeComplete={handleRegionChangeComplete}
         onPress={() => {
           if (selectedSpotId !== null) {
             onSelectSpot(null);
@@ -142,7 +232,8 @@ export function CampusMapView({
             <Marker
               key={spot.id}
               coordinate={{ latitude: lat, longitude: lng }}
-              anchor={{ x: 0.5, y: 0.5 }}
+              anchor={isSelected ? { x: 0.5, y: 0.9 } : { x: 0.5, y: 0.5 }}
+              zIndex={isSelected ? 10 : 1}
               onPress={(event) => {
                 event.stopPropagation();
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
@@ -152,40 +243,39 @@ export function CampusMapView({
               }}
               accessibilityLabel={`Select ${spot.name}`}
             >
-              <View
-                style={[
-                  styles.markerOuter,
-                  isSelected && styles.markerOuterSelected,
-                ]}
-              >
-                <View
-                  style={[
-                    styles.markerDot,
-                    isSelected && styles.markerDotSelected,
-                  ]}
-                />
-              </View>
+              {isSelected ? (
+                <View style={styles.selectedPinWrap}>
+                  <Image
+                    source={BRAND_SYMBOL_LOGO}
+                    style={styles.selectedPinImage}
+                    resizeMode="contain"
+                  />
+                </View>
+              ) : (
+                <View style={styles.markerOuter}>
+                  <View style={styles.markerDot} />
+                </View>
+              )}
             </Marker>
           );
         })}
       </MapView>
 
       {spots.length === 0 && (
-        <View style={[styles.emptyPill, { top: Math.max(insets.top, 12) + 114 }]}>
+        <View style={[styles.emptyPill, { top: Math.max(insets.top, 12) + 102 }]}>
           <Text style={styles.emptyPillText}>
             No spots match the current filters.
           </Text>
         </View>
       )}
 
-      <View
+      <Animated.View
         pointerEvents="box-none"
         style={[
           styles.floatingButtons,
           {
-            bottom: hasBottomSheet
-              ? Math.max(insets.bottom, 12) + 245
-              : Math.max(insets.bottom, 18) + 18,
+            bottom: restingBottom,
+            transform: [{ translateY: buttonsTranslateY }],
           },
         ]}
       >
@@ -198,7 +288,11 @@ export function CampusMapView({
             pressed && styles.mapActionBtnPressed,
           ]}
         >
-          <Ionicons name="school-outline" size={20} color={COLORS.textPrimary} />
+          <Image
+            source={BRAND_SYMBOL_LOGO}
+            style={styles.campusResetIcon}
+            resizeMode="contain"
+          />
         </Pressable>
 
         <Pressable
@@ -216,7 +310,7 @@ export function CampusMapView({
             color={hasLocationPermission ? COLORS.accent : COLORS.textPrimary}
           />
         </Pressable>
-      </View>
+      </Animated.View>
     </View>
   );
 }
@@ -234,11 +328,24 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  markerOuterSelected: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "rgba(48, 209, 88, 0.36)",
+  selectedPinWrap: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOpacity: 0.5,
+        shadowRadius: 5,
+        shadowOffset: { width: 0, height: 3 },
+      },
+      android: { elevation: 6 },
+    }),
+  },
+  selectedPinImage: {
+    width: 38,
+    height: 38,
   },
   markerDot: {
     width: 14,
@@ -256,14 +363,6 @@ const styles = StyleSheet.create({
       },
       android: { elevation: 4 },
     }),
-  },
-  markerDotSelected: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: COLORS.white,
-    borderWidth: 4,
-    borderColor: COLORS.accent,
   },
   emptyPill: {
     position: "absolute",
@@ -307,5 +406,9 @@ const styles = StyleSheet.create({
   mapActionBtnPressed: {
     opacity: 0.8,
     transform: [{ scale: 0.96 }],
+  },
+  campusResetIcon: {
+    width: 22,
+    height: 22,
   },
 });
