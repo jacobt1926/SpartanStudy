@@ -65,7 +65,7 @@ export default function MapComponent({
 
     const map = new mapboxgl.Map({
       container: mapContainerRef.current,
-      style: "mapbox://styles/mapbox/streets-v12",
+      style: "/msu-map-style.json",
       center: [-84.4818, 42.7285],
       zoom: 14,
     });

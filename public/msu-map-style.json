@@ -1,0 +1,346 @@
+{
+  "version": 8,
+  "name": "MSU Spartan Cartoon",
+  "metadata": {
+    "mapbox:autocomposite": true,
+    "mapbox:uiParadigm": "imports",
+    "mapbox:sdk-support": {
+      "js": "3.14.0",
+      "android": "11.14.0",
+      "ios": "11.14.0"
+    },
+    "mapbox:groups": {}
+  },
+  "center": [-84.4818, 42.7285],
+  "zoom": 14.5,
+  "imports": [
+    {
+      "id": "basemap",
+      "url": "mapbox://styles/mapbox/standard",
+      "config": {
+        "show3dObjects": false,
+        "showLandmarkIcons": false,
+        "showLandmarkIconLabels": true,
+        "showPointOfInterestLabels": false,
+        "showPedestrianRoads": false,
+        "theme": "faded",
+        "lightPreset": "day",
+        "colorPlaceLabels": "#18453B",
+        "colorRoadLabels": "#334155",
+        "colorGreenspace": "#F2F8F5",
+        "colorWater": "#D6EEFF",
+        "colorMotorways": "#64748B",
+        "colorTrunks": "#64748B",
+        "colorRoads": "#94A3B8",
+        "colorAdminBoundaries": "#E2E8F0"
+      }
+    }
+  ],
+  "sources": {
+    "composite": {
+      "url": "mapbox://mapbox.mapbox-streets-v8",
+      "type": "vector"
+    }
+  },
+  "sprite": "mapbox://sprites/mapbox/streets-v12",
+  "glyphs": "mapbox://fonts/mapbox/{fontstack}/{range}.pbf",
+  "projection": {
+    "name": "mercator"
+  },
+  "layers": [
+    {
+      "id": "msu-service-roads",
+      "type": "line",
+      "slot": "middle",
+      "source": "composite",
+      "source-layer": "road",
+      "minzoom": 14.5,
+      "filter": [
+        "==",
+        ["get", "class"],
+        "service"
+      ],
+      "layout": {
+        "line-join": "round",
+        "line-cap": "round"
+      },
+      "paint": {
+        "line-color": "#CBD5E1",
+        "line-opacity": 0.9,
+        "line-width": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          14.5, 1,
+          16, 2,
+          18, 3.5
+        ]
+      }
+    },
+    {
+      "id": "msu-walking-paths",
+      "type": "line",
+      "slot": "middle",
+      "source": "composite",
+      "source-layer": "road",
+      "minzoom": 13.5,
+      "filter": [
+        "match",
+        ["get", "class"],
+        ["path", "pedestrian", "track"],
+        true,
+        false
+      ],
+      "layout": {
+        "line-join": "round",
+        "line-cap": "round"
+      },
+      "paint": {
+        "line-color": "#71717A",
+        "line-opacity": 0.85,
+        "line-dasharray": [2, 2],
+        "line-width": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          13.5, 1,
+          15.5, 1.8,
+          18, 2.8
+        ]
+      }
+    },
+    {
+      "id": "msu-local-road-casing",
+      "type": "line",
+      "slot": "middle",
+      "source": "composite",
+      "source-layer": "road",
+      "minzoom": 13,
+      "filter": [
+        "match",
+        ["get", "class"],
+        ["tertiary", "tertiary_link", "street", "street_limited"],
+        true,
+        false
+      ],
+      "layout": {
+        "line-join": "round",
+        "line-cap": "round"
+      },
+      "paint": {
+        "line-color": "#64748B",
+        "line-opacity": 0.9,
+        "line-width": [
+          "interpolate",
+          ["exponential", 1.5],
+          ["zoom"],
+          13, 2,
+          15, 4.5,
+          18, 10
+        ]
+      }
+    },
+    {
+      "id": "msu-local-road-fill",
+      "type": "line",
+      "slot": "middle",
+      "source": "composite",
+      "source-layer": "road",
+      "minzoom": 13,
+      "filter": [
+        "match",
+        ["get", "class"],
+        ["tertiary", "tertiary_link", "street", "street_limited"],
+        true,
+        false
+      ],
+      "layout": {
+        "line-join": "round",
+        "line-cap": "round"
+      },
+      "paint": {
+        "line-color": "#94A3B8",
+        "line-opacity": 1,
+        "line-width": [
+          "interpolate",
+          ["exponential", 1.5],
+          ["zoom"],
+          13, 1.2,
+          15, 3,
+          18, 7.5
+        ]
+      }
+    },
+    {
+      "id": "msu-major-road-casing",
+      "type": "line",
+      "slot": "middle",
+      "source": "composite",
+      "source-layer": "road",
+      "filter": [
+        "match",
+        ["get", "class"],
+        [
+          "motorway",
+          "motorway_link",
+          "trunk",
+          "trunk_link",
+          "primary",
+          "primary_link",
+          "secondary",
+          "secondary_link"
+        ],
+        true,
+        false
+      ],
+      "layout": {
+        "line-join": "round",
+        "line-cap": "round"
+      },
+      "paint": {
+        "line-color": "#475569",
+        "line-opacity": 1,
+        "line-width": [
+          "interpolate",
+          ["exponential", 1.5],
+          ["zoom"],
+          12, 2.5,
+          14, 5,
+          16, 9,
+          18, 15
+        ]
+      }
+    },
+    {
+      "id": "msu-major-road-fill",
+      "type": "line",
+      "slot": "middle",
+      "source": "composite",
+      "source-layer": "road",
+      "filter": [
+        "match",
+        ["get", "class"],
+        [
+          "motorway",
+          "motorway_link",
+          "trunk",
+          "trunk_link",
+          "primary",
+          "primary_link",
+          "secondary",
+          "secondary_link"
+        ],
+        true,
+        false
+      ],
+      "layout": {
+        "line-join": "round",
+        "line-cap": "round"
+      },
+      "paint": {
+        "line-color": [
+          "match",
+          ["get", "class"],
+          ["motorway", "motorway_link", "trunk", "trunk_link"], "#64748B",
+          "#788496"
+        ],
+        "line-opacity": 1,
+        "line-width": [
+          "interpolate",
+          ["exponential", 1.5],
+          ["zoom"],
+          12, 1.5,
+          14, 3.4,
+          16, 6.8,
+          18, 12
+        ]
+      }
+    },
+    {
+      "id": "msu-building-shadow",
+      "type": "fill",
+      "slot": "middle",
+      "source": "composite",
+      "source-layer": "building",
+      "minzoom": 13,
+      "paint": {
+        "fill-color": "#CBD5E1",
+        "fill-opacity": 0.65,
+        "fill-translate": [2.5, 2.5]
+      }
+    },
+    {
+      "id": "msu-building-fill",
+      "type": "fill",
+      "slot": "middle",
+      "source": "composite",
+      "source-layer": "building",
+      "minzoom": 13,
+      "paint": {
+        "fill-color": "#18453B",
+        "fill-opacity": 1
+      }
+    },
+    {
+      "id": "msu-building-outline",
+      "type": "line",
+      "slot": "middle",
+      "source": "composite",
+      "source-layer": "building",
+      "minzoom": 13,
+      "layout": {
+        "line-join": "round",
+        "line-cap": "round"
+      },
+      "paint": {
+        "line-color": "#0B221D",
+        "line-opacity": 1,
+        "line-width": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          13, 0.6,
+          15, 1.5,
+          18, 2.2
+        ]
+      }
+    },
+    {
+      "id": "msu-notable-poi-labels",
+      "type": "symbol",
+      "slot": "top",
+      "source": "composite",
+      "source-layer": "poi_label",
+      "minzoom": 14.5,
+      "filter": [
+        "match",
+        ["get", "class"],
+        ["education", "landmark", "sport_and_leisure"],
+        true,
+        false
+      ],
+      "layout": {
+        "text-field": ["get", "name"],
+        "text-font": ["DIN Pro Bold", "Arial Unicode MS Bold"],
+        "text-size": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          14.5, 11,
+          17, 13.5
+        ],
+        "text-offset": [0, 0],
+        "text-anchor": "center",
+        "text-max-width": 8,
+        "text-padding": 6
+      },
+      "paint": {
+        "text-color": "#18453B",
+        "text-opacity": 1,
+        "text-halo-color": "#FFFFFF",
+        "text-halo-width": 2.5
+      }
+    }
+  ],
+  "terrain": null
+}
