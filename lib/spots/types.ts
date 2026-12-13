@@ -46,12 +46,6 @@ export type OccupancyLevel =
   | "full"
   | "unknown";
 
-export type OutletAvailability =
-  | "none"
-  | "limited"
-  | "widely_available"
-  | "unknown";
-
 export type GroupSuitability =
   | "individual_only"
   | "small_group_friendly"
@@ -159,7 +153,6 @@ export type StudySpot = {
   postedQuietRule: PostedQuietRule;
   privacy: PrivacyLevel;
   capacity: SpotCapacity;
-  outlets: OutletAvailability;
   groupSuitability: GroupSuitability;
   maxGroupSize: number | null;
   access: AccessRestriction[];
@@ -242,7 +235,6 @@ export type SpotFilters = {
   spotType: SpotType | "all";
   noise: NoiseLevel | "all";
   privacy: PrivacyLevel | "all";
-  outlets: OutletAvailability | "all";
   groupSuitability: GroupSuitability | "all";
   occupancy: OccupancyFilter;
   openNow: boolean;

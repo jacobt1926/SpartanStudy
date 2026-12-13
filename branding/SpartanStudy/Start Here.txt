@@ -1,0 +1,36 @@
+SpartanStudy  /  Logo kit
+
+The pin marks a study spot. Its open book doubles as a pair of raised arms,
+and the circle completes the figure. The two t's in the wordmark have
+custom rising tips that echo the pages.
+
+CHOOSE A FILE
+Horizontal   Symbol and name together. Start here for site headers and slides.
+Wordmark     Name alone, for places where the symbol is already visible.
+Symbol       Just the pin. Use for small spaces, map markers and avatars.
+Stacked      Symbol over name, for centered or nearly square layouts.
+
+On-light files go on light backgrounds. On-dark files go on dark backgrounds.
+Use white or black when only one ink is available. All of the artwork in
+SVG and PNG has a transparent background. The SVGs use outlined lettering;
+you don't need to install a font. Use PNG for drag and drop, SVG to resize.
+
+APP ICONS
+Expo/icon.png is the primary opaque 1024 x 1024 icon. The Expo folder also
+includes matching Android adaptive layers, a splash graphic and a favicon.
+To install, back up mobile/assets and copy the contents of Expo into it.
+For an exact color match, set android.adaptiveIcon.backgroundColor to
+#0B3027 in mobile/app.json. The supplied background image is this color.
+The splash graphic is designed for a dark background. Use the rounded PNG
+for mockups and profiles, not as the source for a native app icon.
+Web includes a scalable favicon, a multi-size ICO and PNGs.
+
+COLOR AND TYPE
+Forest   #0B3027     Main ink and icon background
+Spring   #30D158     Accent on light backgrounds
+Glow     #51E582     Symbol on dark backgrounds
+Paper    #F8FCF5     Light lettering and dot on dark backgrounds
+
+The wordmark is based on Plus Jakarta Sans, weight 670, with custom
+lettering and spacing. Keep its proportions intact. Allow at least the
+diameter of the dot around the full logo. At small sizes use the symbol.

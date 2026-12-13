@@ -99,12 +99,6 @@ export function filterSpots(
     }
 
     if (
-      !matchesExactOrUnknown(filters.outlets, spot.outlets, filters.includeUnknown)
-    ) {
-      return false;
-    }
-
-    if (
       !matchesExactOrUnknown(
         filters.groupSuitability,
         spot.groupSuitability,
@@ -172,7 +166,6 @@ export function countActiveFilters(filters: SpotFilters): number {
   if (filters.spotType !== "all") count += 1;
   if (filters.noise !== "all") count += 1;
   if (filters.privacy !== "all") count += 1;
-  if (filters.outlets !== "all") count += 1;
   if (filters.groupSuitability !== "all") count += 1;
   if (filters.occupancy !== "any") count += 1;
   if (filters.openNow) count += 1;

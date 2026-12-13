@@ -22,7 +22,6 @@ describe("data/spots seed catalog", () => {
 
     assert.equal(minimal.typicalNoise, "unknown");
     assert.equal(minimal.privacy, "unknown");
-    assert.equal(minimal.outlets, "unknown");
     assert.equal(minimal.hours.status, "unknown");
     assert.equal(minimal.accessibility.stepFreeEntrance, "unknown");
     assert.equal(minimal.verificationStatus, "sample_unverified");

@@ -5,7 +5,6 @@ import type {
   GroupSuitability,
   NoiseLevel,
   OccupancyLevel,
-  OutletAvailability,
   PostedQuietRule,
   PrivacyLevel,
   SpotFilters,
@@ -104,13 +103,6 @@ export const NOISE_ORDER: Record<Exclude<NoiseLevel, "unknown">, number> = {
   loud: 3,
 };
 
-export const OUTLET_LABELS: Record<OutletAvailability, string> = {
-  none: "No outlets",
-  limited: "Limited outlets",
-  widely_available: "Outlets widely available",
-  unknown: "Outlets unknown",
-};
-
 export const GROUP_LABELS: Record<GroupSuitability, string> = {
   individual_only: "Individual only",
   small_group_friendly: "Small groups (2–4)",
@@ -148,7 +140,6 @@ export const DEFAULT_FILTERS: SpotFilters = {
   spotType: "all",
   noise: "all",
   privacy: "all",
-  outlets: "all",
   groupSuitability: "all",
   occupancy: "any",
   openNow: false,

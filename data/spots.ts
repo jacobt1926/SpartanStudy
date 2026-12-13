@@ -19,7 +19,6 @@ import { DEFAULT_TIMEZONE } from "@/lib/spots/constants";
  *     lngLat: [-84.477, 42.725],
  *     typicalNoise: "quiet",
  *     privacy: "semi_private",
- *     outlets: "limited",
  *   })
  */
 
@@ -43,7 +42,6 @@ export type StudySpotInput = {
   postedQuietRule?: StudySpot["postedQuietRule"];
   privacy?: StudySpot["privacy"];
   capacity?: Partial<StudySpot["capacity"]>;
-  outlets?: StudySpot["outlets"];
   groupSuitability?: StudySpot["groupSuitability"];
   maxGroupSize?: number | null;
   access?: StudySpot["access"];
@@ -97,7 +95,6 @@ export function defineStudySpot(input: StudySpotInput): StudySpot {
         input.capacity?.boundaryNote ??
         "Observation boundary and seat count not yet verified.",
     },
-    outlets: input.outlets ?? "unknown",
     groupSuitability: input.groupSuitability ?? "unknown",
     maxGroupSize: input.maxGroupSize ?? null,
     access: input.access ?? ["unknown"],
@@ -169,7 +166,6 @@ export const studyspots: StudySpot[] = [
       status: "estimated",
       boundaryNote: "Includes west carrels and outer window tables only.",
     },
-    outlets: "widely_available",
     groupSuitability: "individual_only",
     maxGroupSize: 1,
     access: ["public"],
@@ -219,7 +215,6 @@ export const studyspots: StudySpot[] = [
       status: "estimated",
       boundaryNote: "Open commons seating east of the main service desk.",
     },
-    outlets: "widely_available",
     groupSuitability: "mixed",
     maxGroupSize: 6,
     access: ["public"],
@@ -255,7 +250,7 @@ export const studyspots: StudySpot[] = [
     floorLabel: "2nd floor",
     roomOrArea: "North window lounge & whiteboard tables",
     spotType: "lounge",
-    lngLat: [-84.481, 42.7248],
+    lngLat: [-84.48284, 42.72622],
     coordinateAccuracy: "building_centroid",
     description:
       "Bright open tables overlooking Shaw Lane with whiteboards and power strips.",
@@ -270,7 +265,6 @@ export const studyspots: StudySpot[] = [
       status: "estimated",
       boundaryNote: "Open lounge tables along the 2nd floor north overlook.",
     },
-    outlets: "widely_available",
     groupSuitability: "small_group_friendly",
     maxGroupSize: 4,
     access: ["msu_affiliation_required"],
@@ -314,7 +308,6 @@ export const studyspots: StudySpot[] = [
     typicalNoise: "quiet",
     postedQuietRule: "none",
     privacy: "semi_private",
-    outlets: "limited",
     groupSuitability: "small_group_friendly",
     maxGroupSize: 3,
     access: ["public"],
@@ -357,7 +350,6 @@ export const studyspots: StudySpot[] = [
       status: "estimated",
       boundaryNote: "2nd floor open atrium tables only (excludes reservable team rooms).",
     },
-    outlets: "widely_available",
     groupSuitability: "mixed",
     maxGroupSize: 4,
     access: ["public"],
@@ -400,7 +392,6 @@ export const studyspots: StudySpot[] = [
     typicalNoise: "quiet",
     postedQuietRule: "none",
     privacy: "shared",
-    outlets: "limited",
     groupSuitability: "mixed",
     access: ["public"],
     accessDetails: "Open to students and guests during Union operating hours.",
@@ -440,7 +431,6 @@ export const studyspots: StudySpot[] = [
     typicalNoise: "conversational",
     postedQuietRule: "conversation_allowed",
     privacy: "open",
-    outlets: "limited",
     groupSuitability: "small_group_friendly",
     maxGroupSize: 4,
     access: ["public"],
@@ -486,7 +476,6 @@ export const studyspots: StudySpot[] = [
       status: "estimated",
       boundaryNote: "Single enclosed study room on the lower level.",
     },
-    outlets: "widely_available",
     groupSuitability: "individual_only",
     maxGroupSize: 2,
     access: ["building_restricted", "msu_affiliation_required"],
