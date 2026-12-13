@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { useOverlayScrollLock } from "./overlayScrollLock";
 import {
   CAMPUS_AREAS,
   DEFAULT_FILTERS,
@@ -125,6 +126,15 @@ export function FilterDrawer({
   onChange,
   onClose,
 }: FilterDrawerProps) {
+  const backdropRef = useRef<HTMLDivElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+
+  useOverlayScrollLock({
+    isActive: isOpen,
+    containerRef: backdropRef,
+    scrollRef: bodyRef,
+  });
+
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -139,7 +149,7 @@ export function FilterDrawer({
   if (!isOpen) return null;
 
   return (
-    <div className="drawer-backdrop" onClick={onClose}>
+    <div ref={backdropRef} className="drawer-backdrop" onClick={onClose}>
       <section
         className="filter-drawer"
         role="dialog"
@@ -169,7 +179,7 @@ export function FilterDrawer({
           </button>
         </div>
 
-        <div className="filter-drawer__body">
+        <div ref={bodyRef} className="filter-drawer__body">
           <FilterPillRow
             label="Campus area"
             value={filters.campusArea}

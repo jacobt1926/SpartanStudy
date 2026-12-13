@@ -3,21 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
-import type {
-  CurrentConditionSummary,
-  ObservationEvent,
-  ScheduleEvaluation,
-  StudySpot,
-} from "@/lib/spots/types";
-import { Summary } from "./summary";
+import type { StudySpot } from "@/lib/spots/types";
 
 type MapComponentProps = {
   spots: StudySpot[];
   selectedSpotId: string | null;
-  conditionsById: Map<string, CurrentConditionSummary>;
-  schedulesById: Map<string, ScheduleEvaluation>;
+  isInteractionLocked?: boolean;
   onSelectSpot: (spotId: string | null) => void;
-  onAddObservation: (event: ObservationEvent) => void;
   onSwitchToList: () => void;
 };
 
@@ -37,24 +29,51 @@ if (MAPBOX_TOKEN) {
   mapboxgl.accessToken = MAPBOX_TOKEN;
 }
 
+function setMapScrollInteractionsEnabled(
+  map: mapboxgl.Map,
+  enabled: boolean,
+) {
+  const handlers = [
+    map.scrollZoom,
+    map.boxZoom,
+    map.dragRotate,
+    map.dragPan,
+    map.keyboard,
+    map.doubleClickZoom,
+    map.touchZoomRotate,
+    map.touchPitch,
+  ];
+
+  for (const handler of handlers) {
+    if (enabled) {
+      handler.enable();
+    } else {
+      handler.disable();
+    }
+  }
+}
+
 export default function MapComponent({
   spots,
   selectedSpotId,
-  conditionsById,
-  schedulesById,
+  isInteractionLocked = false,
   onSelectSpot,
-  onAddObservation,
   onSwitchToList,
 }: MapComponentProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const markersRef = useRef<MarkerEntry[]>([]);
   const onSelectSpotRef = useRef(onSelectSpot);
+  const isInteractionLockedRef = useRef(isInteractionLocked);
   const [runtimeMapError, setRuntimeMapError] = useState<string | null>(null);
 
   useEffect(() => {
     onSelectSpotRef.current = onSelectSpot;
   }, [onSelectSpot]);
+
+  useEffect(() => {
+    isInteractionLockedRef.current = isInteractionLocked;
+  }, [isInteractionLocked]);
 
   const mapError = MISSING_TOKEN_ERROR ?? runtimeMapError;
   const selectedSpot = spots.find((spot) => spot.id === selectedSpotId) ?? null;
@@ -75,6 +94,10 @@ export default function MapComponent({
       ],
     });
     mapRef.current = map;
+
+    if (isInteractionLockedRef.current) {
+      setMapScrollInteractionsEnabled(map, false);
+    }
 
     const handleMapClick = () => {
       onSelectSpotRef.current(null);
@@ -149,6 +172,77 @@ export default function MapComponent({
     });
   }, [spots]);
 
+  // Lock all map scrolling, panning, zooming, and keyboard navigation while any menu is up.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map) {
+      setMapScrollInteractionsEnabled(map, !isInteractionLocked);
+      if (isInteractionLocked) {
+        map.stop();
+      }
+    }
+
+    const container = mapContainerRef.current;
+    if (!isInteractionLocked || !container) return;
+
+    let touchStart: { x: number; y: number } | null = null;
+
+    const handleTouchStart = (event: TouchEvent) => {
+      if (event.touches.length === 1) {
+        touchStart = {
+          x: event.touches[0].clientX,
+          y: event.touches[0].clientY,
+        };
+      } else {
+        touchStart = null;
+      }
+    };
+
+    const handleTouchMove = (event: TouchEvent) => {
+      if (event.touches.length !== 1) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      if (!touchStart) return;
+      const dx = event.touches[0].clientX - touchStart.x;
+      const dy = event.touches[0].clientY - touchStart.y;
+      if (Math.hypot(dx, dy) > 6) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+
+    const handleTouchEndOrCancel = () => {
+      touchStart = null;
+    };
+
+    const handleWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+    };
+
+    container.addEventListener("touchstart", handleTouchStart, {
+      passive: true,
+    });
+    container.addEventListener("touchmove", handleTouchMove, { passive: false });
+    container.addEventListener("touchend", handleTouchEndOrCancel, {
+      passive: true,
+    });
+    container.addEventListener("touchcancel", handleTouchEndOrCancel, {
+      passive: true,
+    });
+    container.addEventListener("wheel", handleWheel, { passive: false });
+
+    return () => {
+      container.removeEventListener("touchstart", handleTouchStart);
+      container.removeEventListener("touchmove", handleTouchMove);
+      container.removeEventListener("touchend", handleTouchEndOrCancel);
+      container.removeEventListener("touchcancel", handleTouchEndOrCancel);
+      container.removeEventListener("wheel", handleWheel);
+    };
+  }, [isInteractionLocked]);
+
   // Update active marker visual state and ease camera above the 28dvh bottom sheet.
   useEffect(() => {
     markersRef.current.forEach(({ spotId, element }) => {
@@ -169,19 +263,6 @@ export default function MapComponent({
     });
   }, [selectedSpotId, selectedSpot]);
 
-  useEffect(() => {
-    if (!selectedSpotId) return;
-
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onSelectSpotRef.current(null);
-      }
-    };
-
-    window.addEventListener("keydown", handleEscape);
-    return () => window.removeEventListener("keydown", handleEscape);
-  }, [selectedSpotId]);
-
   if (mapError) {
     return (
       <main className="map-fallback" aria-label="Map unavailable">
@@ -200,30 +281,16 @@ export default function MapComponent({
     );
   }
 
-  const selectedCondition = selectedSpot
-    ? conditionsById.get(selectedSpot.id)
-    : undefined;
-  const selectedSchedule = selectedSpot
-    ? schedulesById.get(selectedSpot.id)
-    : undefined;
-
   return (
     <div className="map-wrapper">
-      <div ref={mapContainerRef} className="map-canvas" />
+      <div
+        ref={mapContainerRef}
+        className={`map-canvas ${isInteractionLocked ? "map-canvas--locked" : ""}`}
+      />
       {spots.length === 0 && (
         <div className="map-empty-pill" role="status">
           No spots match the current filters.
         </div>
-      )}
-      {selectedSpot && selectedCondition && selectedSchedule && (
-        <Summary
-          key={selectedSpot.id}
-          spot={selectedSpot}
-          condition={selectedCondition}
-          schedule={selectedSchedule}
-          onAddObservation={onAddObservation}
-          onClose={() => onSelectSpot(null)}
-        />
       )}
     </div>
   );

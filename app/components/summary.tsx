@@ -1,12 +1,17 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   CurrentConditionSummary,
   ObservationEvent,
   ScheduleEvaluation,
   StudySpot,
 } from "@/lib/spots/types";
+import {
+  handleOverlayWheel,
+  isAtScrollBoundary,
+  useOverlayScrollLock,
+} from "./overlayScrollLock";
 import {
   ConditionNotice,
   ScheduleBadge,
@@ -20,23 +25,44 @@ type SummaryProps = {
   schedule: ScheduleEvaluation;
   onAddObservation: (event: ObservationEvent) => void;
   onClose?: () => void;
+  isModalBlocking?: boolean;
 };
 
-type TouchTrack = {
+type DragTrack = {
+  mode: "touch" | "mouse";
   startX: number;
   startY: number;
-  startTime: number;
+  lastTouchY: number;
+  dragAnchorY: number;
+  lastSampleY: number;
+  lastSampleTime: number;
+  velocityY: number;
   baseY: number;
   peekY: number;
   maxY: number;
   lockedAxis: "vertical" | "horizontal" | null;
+  draggingSheet: boolean;
+  lastY: number | null;
 };
+
+const INTERACTIVE_TARGET_SELECTOR = "button, a, input, select, textarea";
+const MOUSE_DRAG_IGNORE_SELECTOR =
+  "button, a, input, select, textarea, label, summary, details";
+
+function getSheetMetrics(sheetEl: HTMLElement | null) {
+  const sheetHeight =
+    sheetEl?.offsetHeight || (window.innerHeight || 800) * 0.9;
+  // Matches CSS `.spot-sheet` (height: 90dvh) and `.spot-sheet--peek` (translateY: 62dvh).
+  const peekY = sheetHeight * (62 / 90);
+  return { peekY, maxY: sheetHeight };
+}
 
 /**
  * Unified iOS-inspired expandable bottom sheet (`peek` 28dvh <-> `expanded` 90dvh).
- * - Swipe up smoothly fades the bottom blur and expands into full details.
- * - Swipe down partially from expanded snaps back to the basic 28dvh peek menu;
- *   pulling/flicking further down dismisses the sheet completely.
+ * - Uses non-passive touch listeners + `touch-action` isolation so pulling up/down
+ *   on the menu never scrolls or rubber-bands the map or viewport underneath.
+ * - Swipe/drag up expands into full details; swipe/drag down collapses back to peek
+ *   or dismisses when pulled past peek.
  */
 export function Summary({
   spot,
@@ -44,111 +70,336 @@ export function Summary({
   schedule,
   onAddObservation,
   onClose,
+  isModalBlocking = false,
 }: SummaryProps) {
+  const sheetRef = useRef<HTMLElement | null>(null);
+  const backdropRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const touchTrackRef = useRef<TouchTrack | null>(null);
+  const dragTrackRef = useRef<DragTrack | null>(null);
+
   const [isExpanded, setIsExpanded] = useState(false);
   const [dragY, setDragY] = useState<number | null>(null);
   const [dragProgress, setDragProgress] = useState<number | null>(null);
 
+  const isExpandedRef = useRef(isExpanded);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    isExpandedRef.current = isExpanded;
+  }, [isExpanded]);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
   const isDragging = dragY !== null;
 
-  const handleTouchStart = (event: React.TouchEvent<HTMLElement>) => {
-    if (event.touches.length !== 1) return;
-    const target = event.target as HTMLElement | null;
-    if (target?.closest("button, a, input, select")) return;
+  useOverlayScrollLock({
+    isActive: isExpanded || isDragging,
+    containerRef: backdropRef,
+  });
 
-    const vh = window.innerHeight || 800;
-    const peekY = vh * 0.62;
-    const maxY = vh * 0.9;
-    const touch = event.touches[0];
+  const collapseToPeek = useCallback((smoothScroll = true) => {
+    setIsExpanded(false);
+    scrollRef.current?.scrollTo({
+      top: 0,
+      behavior: smoothScroll ? "smooth" : "auto",
+    });
+  }, []);
 
-    touchTrackRef.current = {
-      startX: touch.clientX,
-      startY: touch.clientY,
-      startTime: Date.now(),
-      baseY: isExpanded ? 0 : peekY,
-      peekY,
-      maxY,
-      lockedAxis: null,
+  useEffect(() => {
+    if (isModalBlocking) return;
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (isExpandedRef.current) {
+        collapseToPeek();
+      } else {
+        onCloseRef.current?.();
+      }
     };
-  };
 
-  const handleTouchMove = (event: React.TouchEvent<HTMLElement>) => {
-    const track = touchTrackRef.current;
-    const scrollEl = scrollRef.current;
-    if (!track || !scrollEl || event.touches.length !== 1) return;
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [isModalBlocking, collapseToPeek]);
 
-    const touch = event.touches[0];
-    const dx = touch.clientX - track.startX;
-    const dy = touch.clientY - track.startY;
+  useEffect(() => {
+    const sheetEl = sheetRef.current;
+    if (!sheetEl) return;
 
-    if (track.lockedAxis === null && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
-      track.lockedAxis =
-        Math.abs(dy) >= Math.abs(dx) ? "vertical" : "horizontal";
-    }
+    const createTrack = (
+      mode: "touch" | "mouse",
+      clientX: number,
+      clientY: number,
+      target: HTMLElement | null,
+    ): DragTrack | null => {
+      const selector =
+        mode === "mouse"
+          ? MOUSE_DRAG_IGNORE_SELECTOR
+          : INTERACTIVE_TARGET_SELECTOR;
+      if (target?.closest(selector)) return null;
 
-    if (track.lockedAxis !== "vertical") return;
+      const expanded = isExpandedRef.current;
+      if (mode === "mouse" && expanded) {
+        if (!target?.closest(".spot-sheet__peek-section")) return null;
+        if ((scrollRef.current?.scrollTop ?? 0) > 0) return null;
+      }
 
-    // Inside expanded view, let content scroll naturally unless at top and pulling down.
-    if (isExpanded && (scrollEl.scrollTop > 0 || dy < 0)) {
-      return;
-    }
+      const { peekY, maxY } = getSheetMetrics(sheetEl);
+      const now = Date.now();
 
-    const upperLimit = onClose ? track.maxY : track.peekY;
-    const nextY = Math.max(0, Math.min(upperLimit, track.baseY + dy));
-    const progress = Math.max(0, Math.min(1, 1 - nextY / track.peekY));
+      return {
+        mode,
+        startX: clientX,
+        startY: clientY,
+        lastTouchY: clientY,
+        dragAnchorY: clientY,
+        lastSampleY: clientY,
+        lastSampleTime: now,
+        velocityY: 0,
+        baseY: expanded ? 0 : peekY,
+        peekY,
+        maxY,
+        lockedAxis: null,
+        draggingSheet: false,
+        lastY: null,
+      };
+    };
 
-    setDragY(nextY);
-    setDragProgress(progress);
-  };
+    const applyDragMove = (track: DragTrack, clientY: number) => {
+      const now = Date.now();
+      const dt = now - track.lastSampleTime;
+      if (dt > 0) {
+        const instantVelocity = (clientY - track.lastSampleY) / dt;
+        track.velocityY =
+          dt > 80
+            ? instantVelocity
+            : track.velocityY * 0.45 + instantVelocity * 0.55;
+        track.lastSampleY = clientY;
+        track.lastSampleTime = now;
+      }
 
-  const finishTouch = (endY: number | null) => {
-    const track = touchTrackRef.current;
-    const scrollEl = scrollRef.current;
-    touchTrackRef.current = null;
+      const upperLimit = onCloseRef.current ? track.maxY : track.peekY;
+      const deltaFromAnchor = clientY - track.dragAnchorY;
+      const nextY = Math.max(
+        0,
+        Math.min(upperLimit, track.baseY + deltaFromAnchor),
+      );
+      const progress = Math.max(0, Math.min(1, 1 - nextY / track.peekY));
 
-    if (!track || !scrollEl || endY === null || dragY === null) {
+      track.lastY = nextY;
+      setDragY(nextY);
+      setDragProgress(progress);
+    };
+
+    const finishDrag = (cancelled: boolean) => {
+      const track = dragTrackRef.current;
+      const scrollEl = scrollRef.current;
+      dragTrackRef.current = null;
+
       setDragY(null);
       setDragProgress(null);
-      return;
-    }
 
-    const rawDy = endY - track.startY;
-    const elapsedMs = Math.max(1, Date.now() - track.startTime);
-    // Positive = downward velocity, negative = upward velocity.
-    const signedVelocity = rawDy / elapsedMs;
-    const upperLimit = onClose ? track.maxY : track.peekY;
-    const currentY = Math.max(0, Math.min(upperLimit, track.baseY + rawDy));
-    const projectedY = currentY + signedVelocity * 160;
-    const vh = track.maxY / 0.9;
-
-    setDragY(null);
-    setDragProgress(null);
-
-    if (isExpanded) {
-      // Partial downward drag collapses to peek; pulling well past peek closes.
-      if (onClose && projectedY >= track.peekY + vh * 0.14) {
-        onClose();
+      if (
+        cancelled ||
+        !track ||
+        !scrollEl ||
+        !track.draggingSheet ||
+        track.lastY === null
+      ) {
         return;
       }
-      if (currentY >= vh * 0.1 || projectedY >= vh * 0.16) {
-        setIsExpanded(false);
-        scrollEl.scrollTo({ top: 0, behavior: "smooth" });
+
+      const expanded = isExpandedRef.current;
+      const currentY = track.lastY;
+      const deltaFromAnchor = currentY - track.baseY;
+      const effectiveVelocity =
+        Date.now() - track.lastSampleTime > 100 ? 0 : track.velocityY;
+      const projectedY = currentY + effectiveVelocity * 160;
+      const vh = track.maxY / 0.9;
+
+      if (expanded) {
+        if (onCloseRef.current && projectedY >= track.peekY + vh * 0.14) {
+          onCloseRef.current();
+          return;
+        }
+        if (currentY >= vh * 0.1 || projectedY >= vh * 0.16) {
+          collapseToPeek(true);
+        }
+        return;
       }
-      return;
-    }
 
-    // Starting from peek: swipe up expands; swipe down closes.
-    if (projectedY <= track.peekY - vh * 0.11 || rawDy <= -45) {
-      setIsExpanded(true);
-      return;
-    }
+      if (projectedY <= track.peekY - vh * 0.11 || deltaFromAnchor <= -45) {
+        setIsExpanded(true);
+        return;
+      }
 
-    if (onClose && (projectedY >= track.peekY + vh * 0.1 || rawDy >= 45)) {
-      onClose();
-    }
-  };
+      if (
+        onCloseRef.current &&
+        (projectedY >= track.peekY + vh * 0.1 || deltaFromAnchor >= 45)
+      ) {
+        onCloseRef.current();
+      }
+    };
+
+    const handleTouchStart = (event: TouchEvent) => {
+      event.stopPropagation();
+      if (event.touches.length !== 1) {
+        dragTrackRef.current = null;
+        return;
+      }
+      const touch = event.touches[0];
+      dragTrackRef.current = createTrack(
+        "touch",
+        touch.clientX,
+        touch.clientY,
+        event.target as HTMLElement | null,
+      );
+    };
+
+    const handleTouchMove = (event: TouchEvent) => {
+      event.stopPropagation();
+
+      if (event.touches.length !== 1) {
+        event.preventDefault();
+        return;
+      }
+
+      const expanded = isExpandedRef.current;
+      const track = dragTrackRef.current;
+      const scrollEl = scrollRef.current;
+
+      if (!track || track.mode !== "touch" || !scrollEl) {
+        if (!expanded) {
+          event.preventDefault();
+        }
+        return;
+      }
+
+      const touch = event.touches[0];
+      const dx = touch.clientX - track.startX;
+      const dy = touch.clientY - track.startY;
+      const stepDy = touch.clientY - track.lastTouchY;
+      track.lastTouchY = touch.clientY;
+
+      if (track.lockedAxis === null && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
+        track.lockedAxis =
+          Math.abs(dy) >= Math.abs(dx) ? "vertical" : "horizontal";
+      }
+
+      if (!expanded) {
+        // In peek mode the sheet is non-scrollable; always block viewport/map scroll.
+        event.preventDefault();
+        if (track.lockedAxis !== "vertical") return;
+
+        if (!track.draggingSheet) {
+          track.draggingSheet = true;
+          track.dragAnchorY = track.startY;
+        }
+        applyDragMove(track, touch.clientY);
+        return;
+      }
+
+      if (track.lockedAxis === "horizontal") return;
+
+      if (track.draggingSheet) {
+        event.preventDefault();
+        applyDragMove(track, touch.clientY);
+        return;
+      }
+
+      const isVerticalMotion =
+        track.lockedAxis === "vertical" || Math.abs(dy) >= Math.abs(dx);
+      const atTopPullingDown = scrollEl.scrollTop <= 0 && stepDy > 0;
+
+      if (isVerticalMotion && isAtScrollBoundary(scrollEl, -stepDy)) {
+        // Prevent iOS/Android overscroll & pull-to-refresh on the first boundary move.
+        event.preventDefault();
+      }
+
+      if (track.lockedAxis === "vertical" && atTopPullingDown) {
+        track.draggingSheet = true;
+        track.dragAnchorY = touch.clientY;
+        track.lastSampleY = touch.clientY;
+        track.lastSampleTime = Date.now();
+        track.velocityY = 0;
+        applyDragMove(track, touch.clientY);
+      }
+    };
+
+    const handleTouchEnd = () => {
+      if (dragTrackRef.current?.mode === "touch") {
+        finishDrag(false);
+      }
+    };
+
+    const handleTouchCancel = () => {
+      if (dragTrackRef.current?.mode === "touch") {
+        finishDrag(true);
+      }
+    };
+
+    const handleWheel = (event: WheelEvent) => {
+      handleOverlayWheel(event, scrollRef.current, isExpandedRef.current);
+    };
+
+    const handleWindowMouseMove = (event: MouseEvent) => {
+      const track = dragTrackRef.current;
+      if (!track || track.mode !== "mouse") return;
+
+      const dy = event.clientY - track.startY;
+      if (!track.draggingSheet) {
+        if (Math.abs(dy) < 4) return;
+        if (isExpandedRef.current && dy < 0) return;
+        track.draggingSheet = true;
+        track.dragAnchorY = track.startY;
+      }
+
+      event.preventDefault();
+      applyDragMove(track, event.clientY);
+    };
+
+    const handleWindowMouseUp = () => {
+      window.removeEventListener("mousemove", handleWindowMouseMove);
+      window.removeEventListener("mouseup", handleWindowMouseUp);
+      if (dragTrackRef.current?.mode === "mouse") {
+        finishDrag(false);
+      }
+    };
+
+    const handleMouseDown = (event: MouseEvent) => {
+      if (event.button !== 0) return;
+      const track = createTrack(
+        "mouse",
+        event.clientX,
+        event.clientY,
+        event.target as HTMLElement | null,
+      );
+      if (!track) return;
+
+      dragTrackRef.current = track;
+      window.addEventListener("mousemove", handleWindowMouseMove);
+      window.addEventListener("mouseup", handleWindowMouseUp);
+    };
+
+    sheetEl.addEventListener("touchstart", handleTouchStart, { passive: true });
+    sheetEl.addEventListener("touchmove", handleTouchMove, { passive: false });
+    sheetEl.addEventListener("touchend", handleTouchEnd, { passive: true });
+    sheetEl.addEventListener("touchcancel", handleTouchCancel, { passive: true });
+    sheetEl.addEventListener("wheel", handleWheel, { passive: false });
+    sheetEl.addEventListener("mousedown", handleMouseDown);
+
+    return () => {
+      sheetEl.removeEventListener("touchstart", handleTouchStart);
+      sheetEl.removeEventListener("touchmove", handleTouchMove);
+      sheetEl.removeEventListener("touchend", handleTouchEnd);
+      sheetEl.removeEventListener("touchcancel", handleTouchCancel);
+      sheetEl.removeEventListener("wheel", handleWheel);
+      sheetEl.removeEventListener("mousedown", handleMouseDown);
+      window.removeEventListener("mousemove", handleWindowMouseMove);
+      window.removeEventListener("mouseup", handleWindowMouseUp);
+    };
+  }, [collapseToPeek]);
 
   const peekFadeOpacity =
     dragProgress !== null
@@ -163,22 +414,22 @@ export function Summary({
   return (
     <>
       <div
-        className={`spot-sheet__backdrop ${isDragging ? "spot-sheet__backdrop--dragging" : ""} ${isExpanded ? "spot-sheet__backdrop--active" : ""}`}
+        ref={backdropRef}
+        className={`spot-sheet__backdrop ${isDragging ? "spot-sheet__backdrop--dragging" : ""} ${isExpanded || isDragging ? "spot-sheet__backdrop--active" : ""}`}
         style={{ opacity: backdropOpacity }}
-        onClick={() => setIsExpanded(false)}
+        onClick={() => {
+          if (isExpanded) {
+            collapseToPeek();
+          }
+        }}
         aria-hidden="true"
       />
 
       <aside
+        ref={sheetRef}
         className={`spot-sheet ${isExpanded ? "spot-sheet--expanded" : "spot-sheet--peek"} ${isDragging ? "spot-sheet--dragging" : ""}`}
         style={isDragging ? { transform: `translateY(${dragY}px)` } : undefined}
         aria-label={`${spot.name} summary`}
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={(event) =>
-          finishTouch(event.changedTouches[0]?.clientY ?? null)
-        }
-        onTouchCancel={() => finishTouch(null)}
       >
         <div
           ref={scrollRef}
@@ -232,13 +483,11 @@ export function Summary({
                   className="btn btn--primary btn--sm summary-panel__cta"
                   aria-expanded={isExpanded}
                   onClick={() => {
-                    setIsExpanded((prev) => {
-                      const next = !prev;
-                      if (!next && scrollRef.current) {
-                        scrollRef.current.scrollTo({ top: 0 });
-                      }
-                      return next;
-                    });
+                    if (isExpanded) {
+                      collapseToPeek(false);
+                    } else {
+                      setIsExpanded(true);
+                    }
                   }}
                 >
                   {isExpanded ? "Less" : "Details"}

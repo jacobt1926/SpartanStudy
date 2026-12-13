@@ -18,6 +18,7 @@ import { FilterDrawer } from "./FilterDrawer";
 import MapComponent from "./map";
 import { SpotDetailDrawer } from "./SpotDetailDrawer";
 import { SpotListView } from "./SpotListView";
+import { Summary } from "./summary";
 
 type StudyExplorerProps = {
   initialSpots: StudySpot[];
@@ -118,6 +119,18 @@ export function StudyExplorer({ initialSpots }: StudyExplorerProps) {
     ? selectedSpotId
     : null;
 
+  const selectedSpot =
+    filteredSpots.find((spot) => spot.id === visibleSelectedSpotId) ?? null;
+  const selectedCondition = selectedSpot
+    ? conditionsById.get(selectedSpot.id)
+    : undefined;
+  const selectedSchedule = selectedSpot
+    ? schedulesById.get(selectedSpot.id)
+    : undefined;
+  const hasSpotSheet =
+    viewMode === "map" &&
+    Boolean(selectedSpot && selectedCondition && selectedSchedule);
+
   const detailSpot =
     initialSpots.find((spot) => spot.id === detailSpotId) ?? null;
   const detailCondition = detailSpot
@@ -126,6 +139,9 @@ export function StudyExplorer({ initialSpots }: StudyExplorerProps) {
   const detailSchedule = detailSpot
     ? schedulesById.get(detailSpot.id)
     : undefined;
+
+  const isMapScrollLocked =
+    hasSpotSheet || isFilterOpen || Boolean(detailSpot);
 
   const handleShowOnMap = (spotId: string) => {
     setDetailSpotId(null);
@@ -155,12 +171,8 @@ export function StudyExplorer({ initialSpots }: StudyExplorerProps) {
           <MapComponent
             spots={filteredSpots}
             selectedSpotId={visibleSelectedSpotId}
-            conditionsById={conditionsById}
-            schedulesById={schedulesById}
+            isInteractionLocked={isMapScrollLocked}
             onSelectSpot={setSelectedSpotId}
-            onAddObservation={(event) =>
-              setRecordedObservations((prev) => [event, ...prev])
-            }
             onSwitchToList={() => setViewMode("list")}
           />
         </div>
@@ -180,6 +192,20 @@ export function StudyExplorer({ initialSpots }: StudyExplorerProps) {
             setFilters((prev) => ({ ...prev, includeUnknown: true }))
           }
           onResetFilters={() => setFilters(DEFAULT_FILTERS)}
+        />
+      )}
+
+      {hasSpotSheet && selectedSpot && selectedCondition && selectedSchedule && (
+        <Summary
+          key={selectedSpot.id}
+          spot={selectedSpot}
+          condition={selectedCondition}
+          schedule={selectedSchedule}
+          isModalBlocking={isFilterOpen || Boolean(detailSpot)}
+          onAddObservation={(event) =>
+            setRecordedObservations((prev) => [event, ...prev])
+          }
+          onClose={() => setSelectedSpotId(null)}
         />
       )}
 

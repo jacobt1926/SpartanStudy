@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useOverlayScrollLock } from "./overlayScrollLock";
 import {
   ACCESS_LABELS,
   COORDINATE_ACCURACY_LABELS,
@@ -445,6 +446,15 @@ export function SpotDetailDrawer({
   onShowOnMap,
   onAddObservation,
 }: SpotDetailDrawerProps) {
+  const backdropRef = useRef<HTMLDivElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+
+  useOverlayScrollLock({
+    isActive: true,
+    containerRef: backdropRef,
+    scrollRef: bodyRef,
+  });
+
   useEffect(() => {
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -456,7 +466,7 @@ export function SpotDetailDrawer({
   }, [onClose]);
 
   return (
-    <div className="drawer-backdrop" onClick={onClose}>
+    <div ref={backdropRef} className="drawer-backdrop" onClick={onClose}>
       <section
         className="detail-drawer"
         role="dialog"
@@ -494,7 +504,7 @@ export function SpotDetailDrawer({
           </button>
         </div>
 
-        <div className="detail-drawer__body">
+        <div ref={bodyRef} className="detail-drawer__body">
           <SpotDetailsContent
             spot={spot}
             condition={condition}
