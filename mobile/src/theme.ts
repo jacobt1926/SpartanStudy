@@ -1,0 +1,32 @@
+export const COLORS = {
+  background: "#000000",
+  surfaceGrouped: "#1C1C1E",
+  surfaceElevated: "#2C2C2E",
+  surfaceCard: "#161618",
+  glassDark: "rgba(22, 22, 26, 0.84)",
+  glassPill: "rgba(24, 24, 28, 0.88)",
+  borderSubtle: "rgba(255, 255, 255, 0.12)",
+  borderGlass: "rgba(255, 255, 255, 0.18)",
+  textPrimary: "#F5F5F7",
+  textSecondary: "rgba(235, 235, 245, 0.72)",
+  textMuted: "rgba(235, 235, 245, 0.56)",
+  accent: "#30D158",
+  accentStrong: "#19873C",
+  accentTint: "rgba(48, 209, 88, 0.16)",
+  amber: "#FF9F0A",
+  amberTint: "rgba(255, 159, 10, 0.16)",
+  red: "#FF453A",
+  redTint: "rgba(255, 69, 58, 0.16)",
+  blue: "#0A84FF",
+  blueTint: "rgba(10, 132, 255, 0.16)",
+  neutralChip: "rgba(255, 255, 255, 0.08)",
+  white: "#FFFFFF",
+} as const;
+
+export const RADII = {
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 22,
+  pill: 999,
+} as const;

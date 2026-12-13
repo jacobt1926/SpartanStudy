@@ -1,0 +1,20 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "paths": {
+      "@/lib/*": ["../lib/*"],
+      "@/data/*": ["../data/*"]
+    }
+  },
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    "../lib/spots/**/*.ts",
+    "../data/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "../lib/**/__tests__/**"
+  ]
+}
