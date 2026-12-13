@@ -5,6 +5,7 @@ import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import type {
   CurrentConditionSummary,
+  ObservationEvent,
   ScheduleEvaluation,
   StudySpot,
 } from "@/lib/spots/types";
@@ -16,7 +17,7 @@ type MapComponentProps = {
   conditionsById: Map<string, CurrentConditionSummary>;
   schedulesById: Map<string, ScheduleEvaluation>;
   onSelectSpot: (spotId: string | null) => void;
-  onOpenDetails: (spotId: string) => void;
+  onAddObservation: (event: ObservationEvent) => void;
   onSwitchToList: () => void;
 };
 
@@ -42,7 +43,7 @@ export default function MapComponent({
   conditionsById,
   schedulesById,
   onSelectSpot,
-  onOpenDetails,
+  onAddObservation,
   onSwitchToList,
 }: MapComponentProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
@@ -211,10 +212,11 @@ export default function MapComponent({
       )}
       {selectedSpot && selectedCondition && selectedSchedule && (
         <Summary
+          key={selectedSpot.id}
           spot={selectedSpot}
           condition={selectedCondition}
           schedule={selectedSchedule}
-          onOpenDetails={() => onOpenDetails(selectedSpot.id)}
+          onAddObservation={onAddObservation}
           onClose={() => onSelectSpot(null)}
         />
       )}

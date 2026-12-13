@@ -158,7 +158,9 @@ export function StudyExplorer({ initialSpots }: StudyExplorerProps) {
             conditionsById={conditionsById}
             schedulesById={schedulesById}
             onSelectSpot={setSelectedSpotId}
-            onOpenDetails={setDetailSpotId}
+            onAddObservation={(event) =>
+              setRecordedObservations((prev) => [event, ...prev])
+            }
             onSwitchToList={() => setViewMode("list")}
           />
         </div>
