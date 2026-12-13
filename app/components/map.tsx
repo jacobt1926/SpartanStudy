@@ -68,6 +68,11 @@ export default function MapComponent({
       style: "/msu-map-style.json",
       center: [-84.4818, 42.7285],
       zoom: 14,
+      minZoom: 12.5,
+      maxBounds: [
+        [-84.525, 42.695],
+        [-84.438, 42.752],
+      ],
     });
     mapRef.current = map;
 
