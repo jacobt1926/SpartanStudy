@@ -51,6 +51,7 @@ type SpotBottomSheetProps = {
   condition?: CurrentConditionSummary;
   schedule?: ScheduleEvaluation;
   sheetVisibleHeight: Animated.Value;
+  onPeekHeightChange?: (height: number) => void;
   onAddObservation: (event: ObservationEvent) => void;
   onClose: () => void;
 };
@@ -63,6 +64,7 @@ export function SpotBottomSheet({
   condition,
   schedule,
   sheetVisibleHeight,
+  onPeekHeightChange,
   onAddObservation,
   onClose,
 }: SpotBottomSheetProps) {
@@ -121,6 +123,10 @@ export function SpotBottomSheet({
   isScrolledFromTopRef.current = isScrolledFromTop;
 
   useEffect(() => {
+    onPeekHeightChange?.(peekVisibleHeight);
+  }, [peekVisibleHeight, onPeekHeightChange]);
+
+  useEffect(() => {
     const id = sheetVisibleHeight.addListener(({ value }) => {
       currentVisibleHeightRef.current = value;
     });
@@ -133,7 +139,7 @@ export function SpotBottomSheet({
         Animated.timing(sheetVisibleHeight, {
           toValue: targetHeight,
           duration: 140,
-          useNativeDriver: true,
+          useNativeDriver: false,
         }).start(({ finished }) => {
           if (finished && onDone) {
             onDone();
@@ -144,7 +150,7 @@ export function SpotBottomSheet({
 
       Animated.spring(sheetVisibleHeight, {
         toValue: targetHeight,
-        useNativeDriver: true,
+        useNativeDriver: false,
         damping: 26,
         stiffness: 260,
         mass: 0.9,
@@ -162,7 +168,7 @@ export function SpotBottomSheet({
       Animated.timing(sheetVisibleHeight, {
         toValue: SHEET_DISMISSED_HEIGHT,
         duration: reduceMotionRef.current ? 120 : 210,
-        useNativeDriver: true,
+        useNativeDriver: false,
       }).start(({ finished }) => {
         if (finished && onDone) {
           onDone();
@@ -343,9 +349,38 @@ export function SpotBottomSheet({
     return null;
   }
 
-  const sheetTranslateY = Animated.subtract(sheetHeight, sheetVisibleHeight);
+  const maxSheetHeight = Math.max(peekVisibleHeight + 1, sheetHeight);
+  const floatingInset = 8;
+  const floatingBottomInset = floatingInset;
+  const floatingHorizontalInset = floatingInset;
+
+  const sheetAnimatedHeight = sheetVisibleHeight.interpolate({
+    inputRange: [peekVisibleHeight, maxSheetHeight],
+    outputRange: [peekVisibleHeight, sheetHeight],
+    extrapolate: "clamp",
+  });
+  const sheetTranslateY = sheetVisibleHeight.interpolate({
+    inputRange: [SHEET_DISMISSED_HEIGHT, peekVisibleHeight],
+    outputRange: [peekVisibleHeight - SHEET_DISMISSED_HEIGHT, 0],
+    extrapolate: "clamp",
+  });
+  const sheetBottom = sheetVisibleHeight.interpolate({
+    inputRange: [peekVisibleHeight, maxSheetHeight],
+    outputRange: [floatingBottomInset, 0],
+    extrapolate: "clamp",
+  });
+  const sheetHorizontalInset = sheetVisibleHeight.interpolate({
+    inputRange: [peekVisibleHeight, maxSheetHeight],
+    outputRange: [floatingHorizontalInset, 0],
+    extrapolate: "clamp",
+  });
+  const sheetBottomRadius = sheetVisibleHeight.interpolate({
+    inputRange: [peekVisibleHeight, maxSheetHeight],
+    outputRange: [Math.max(RADII.sheet, 44), 0],
+    extrapolate: "clamp",
+  });
   const backdropOpacity = sheetVisibleHeight.interpolate({
-    inputRange: [peekVisibleHeight, Math.max(peekVisibleHeight + 1, sheetHeight)],
+    inputRange: [peekVisibleHeight, maxSheetHeight],
     outputRange: [0, isRegularWidth ? 0.14 : 0.52],
     extrapolate: "clamp",
   });
@@ -392,9 +427,15 @@ export function SpotBottomSheet({
                 right: undefined,
                 width: tabletWidth,
               }
-            : styles.sheetCompact,
+            : {
+                left: sheetHorizontalInset,
+                right: sheetHorizontalInset,
+              },
           {
-            height: sheetHeight,
+            bottom: sheetBottom,
+            height: sheetAnimatedHeight,
+            borderBottomLeftRadius: sheetBottomRadius,
+            borderBottomRightRadius: sheetBottomRadius,
             borderColor: sheetBorderColor,
             backgroundColor: useGlassChrome
               ? "transparent"
@@ -573,12 +614,10 @@ const styles = StyleSheet.create({
   },
   sheet: {
     position: "absolute",
-    bottom: 0,
     borderTopLeftRadius: RADII.sheet,
     borderTopRightRadius: RADII.sheet,
+    borderWidth: StyleSheet.hairlineWidth,
     borderTopWidth: 1,
-    borderLeftWidth: StyleSheet.hairlineWidth,
-    borderRightWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
     ...Platform.select({
       ios: {

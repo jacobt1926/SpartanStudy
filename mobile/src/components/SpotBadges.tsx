@@ -46,9 +46,11 @@ export function getPrivacyIconName(privacy: PrivacyLevel): IoniconName {
 export function ScheduleBadge({
   schedule,
   increaseContrast = false,
+  compact = false,
 }: {
   schedule: ScheduleEvaluation;
   increaseContrast?: boolean;
+  compact?: boolean;
 }) {
   const palette =
     schedule.status === "open"
@@ -72,11 +74,13 @@ export function ScheduleBadge({
             icon: "help-circle-outline" as IoniconName,
           };
 
+  const label = compact ? schedule.label.replace(/ now$/i, "") : schedule.label;
+
   return (
     <View
       accessible
       accessibilityRole="text"
-      accessibilityLabel={schedule.label}
+      accessibilityLabel={label}
       style={[
         styles.badge,
         {
@@ -86,9 +90,9 @@ export function ScheduleBadge({
         },
       ]}
     >
-      <Ionicons name={palette.icon} size={14} color={palette.text} />
+      {!compact && <Ionicons name={palette.icon} size={14} color={palette.text} />}
       <Text style={[styles.badgeText, { color: palette.text }]}>
-        {schedule.label}
+        {label}
       </Text>
     </View>
   );

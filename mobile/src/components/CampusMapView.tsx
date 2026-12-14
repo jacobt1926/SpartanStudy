@@ -27,6 +27,7 @@ type CampusMapViewProps = {
   groups: SpotGroup[];
   selectedGroupId: string | null;
   sheetVisibleHeight: Animated.Value;
+  sheetPeekHeight?: number | null;
   onSelectGroup: (group: SpotGroup | null) => void;
 };
 
@@ -89,6 +90,7 @@ export function CampusMapView({
   groups,
   selectedGroupId,
   sheetVisibleHeight,
+  sheetPeekHeight,
   onSelectGroup,
 }: CampusMapViewProps) {
   const mapRef = useRef<MapView | null>(null);
@@ -200,7 +202,8 @@ export function CampusMapView({
   };
 
   const restingBottom = Math.max(insets.bottom, 18) + 18;
-  const peekVisibleHeight = getSheetPeekVisibleHeight(insets.bottom);
+  const peekVisibleHeight =
+    sheetPeekHeight ?? getSheetPeekVisibleHeight(insets.bottom);
   const peekBottom = peekVisibleHeight + 16;
   const buttonLift = Math.max(0, peekBottom - restingBottom);
   const liftStartHeight = Math.min(restingBottom - 16, peekVisibleHeight - 1);
@@ -208,8 +211,7 @@ export function CampusMapView({
   const buttonsTranslateY = sheetVisibleHeight.interpolate({
     inputRange: [liftStartHeight, peekVisibleHeight],
     outputRange: [0, -buttonLift],
-    extrapolateLeft: "clamp",
-    extrapolateRight: "extend",
+    extrapolate: "clamp",
   });
 
   return (
