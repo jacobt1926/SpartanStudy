@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { floorName, type SpotGroup } from "@/lib/spots/buildings";
 import type { ScheduleEvaluation } from "@/lib/spots/types";
-import { COLORS, TYPE } from "../theme";
+import { COLORS, RADII, TYPE } from "../theme";
 import { ScheduleBadge, SpotAttributeChips } from "./SpotBadges";
 import { SpotThumbnail } from "./SpotPhotoGallery";
 
@@ -47,14 +47,35 @@ export function BuildingSpots({ group, schedules, onOpen, increaseContrast }: Pr
       {spots.filter((spot) => !selected || floorName(spot) === selected).map((spot) => {
         const schedule = schedules.get(spot.id);
         return (
-          <Pressable key={spot.id} accessibilityRole="button" onPress={() => onOpen(spot.id)}
-            style={({ pressed }) => [styles.row, pressed && { backgroundColor: COLORS.surfaceControlPressed }]}>
-            <SpotThumbnail spot={spot} size={64} />
-            <View style={{ flex: 1, gap: 6, alignItems: "flex-start" }}>
-              <Text style={styles.name}>{spot.name}</Text>
-              <Text style={styles.location}>{spot.floorLabel}</Text>
-              {schedule && <ScheduleBadge schedule={schedule} increaseContrast={increaseContrast} />}
-              <SpotAttributeChips spot={spot} increaseContrast={increaseContrast} />
+          <Pressable
+            key={spot.id}
+            accessibilityRole="button"
+            onPress={() => onOpen(spot.id)}
+            style={({ pressed }) => [
+              styles.row,
+              increaseContrast && styles.rowHighContrast,
+              pressed && { backgroundColor: COLORS.surfaceControlPressed },
+            ]}
+          >
+            <View style={styles.topRow}>
+              <SpotThumbnail spot={spot} size={64} />
+              <View style={styles.textCol}>
+                <Text style={styles.name}>{spot.name}</Text>
+                <Text style={styles.location}>{spot.floorLabel}</Text>
+              </View>
+            </View>
+            <View style={styles.badgesRow}>
+              {schedule && (
+                <ScheduleBadge
+                  schedule={schedule}
+                  increaseContrast={increaseContrast}
+                  compact
+                />
+              )}
+              <SpotAttributeChips
+                spot={spot}
+                increaseContrast={increaseContrast}
+              />
             </View>
           </Pressable>
         );
@@ -66,7 +87,21 @@ export function BuildingSpots({ group, schedules, onOpen, increaseContrast }: Pr
 const styles = StyleSheet.create({
   floor: { minHeight: 44, justifyContent: "center", paddingHorizontal: 16, borderRadius: 24, backgroundColor: COLORS.surfaceControl },
   toggle: { minHeight: 44, justifyContent: "center" },
-  row: { flexDirection: "row", gap: 12, padding: 12, backgroundColor: COLORS.surfaceGrouped, borderRadius: 16 },
+  row: {
+    gap: 10,
+    padding: 12,
+    backgroundColor: COLORS.surfaceGrouped,
+    borderRadius: RADII.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.separator,
+  },
+  rowHighContrast: {
+    borderWidth: 1,
+    borderColor: COLORS.separatorHighContrast,
+  },
+  topRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+  textCol: { flex: 1, gap: 4 },
+  badgesRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 },
   name: { ...TYPE.headline, color: COLORS.textPrimary },
   location: { ...TYPE.subhead, color: COLORS.textSecondary },
 });

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   Modal,
   Platform,
@@ -32,6 +32,12 @@ type SpotDetailModalProps = {
   onAddObservation: (event: ObservationEvent) => void;
 };
 
+type DetailEntry = {
+  spot: StudySpot;
+  condition: CurrentConditionSummary;
+  schedule: ScheduleEvaluation;
+};
+
 export function SpotDetailModal({
   spot,
   condition,
@@ -43,7 +49,23 @@ export function SpotDetailModal({
 }: SpotDetailModalProps) {
   const insets = useSafeAreaInsets();
   const { reduceMotion, increaseContrast } = useAccessibilityPreferences();
-  const isOpen = Boolean(spot && condition && schedule);
+  const activeEntry: DetailEntry | null =
+    spot && condition && schedule ? { spot, condition, schedule } : null;
+  const [cachedEntry, setCachedEntry] = useState<DetailEntry | null>(
+    activeEntry,
+  );
+
+  if (
+    activeEntry &&
+    (cachedEntry?.spot !== activeEntry.spot ||
+      cachedEntry.condition !== activeEntry.condition ||
+      cachedEntry.schedule !== activeEntry.schedule)
+  ) {
+    setCachedEntry(activeEntry);
+  }
+
+  const entry = activeEntry ?? cachedEntry;
+  const isOpen = Boolean(activeEntry);
   const dividerColor = increaseContrast
     ? COLORS.separatorHighContrast
     : COLORS.separator;
@@ -54,78 +76,86 @@ export function SpotDetailModal({
       animationType={reduceMotion ? "fade" : "slide"}
       presentationStyle={Platform.OS === "ios" ? "pageSheet" : "overFullScreen"}
       onRequestClose={onClose}
+      onDismiss={() => {
+        if (!isOpen) {
+          setCachedEntry(null);
+        }
+      }}
     >
-      {spot && condition && schedule && (
-        <View
-          style={[
-            styles.container,
-            Platform.OS !== "ios" && { paddingTop: insets.top },
-          ]}
-        >
-          <View style={styles.handleWrap}>
-            <View style={styles.handle} />
-          </View>
+      <View
+        style={[
+          styles.container,
+          Platform.OS !== "ios" && { paddingTop: insets.top },
+        ]}
+      >
+        {entry && (
+          <>
+            <View style={styles.handleWrap}>
+              <View style={styles.handle} />
+            </View>
 
-          <View style={[styles.header, { borderBottomColor: dividerColor }]}>
-            <View style={styles.headerTop}>
-              <View style={styles.heading}>
-                <Text style={styles.title}>{spot.name}</Text>
-                <Text style={styles.subtitle}>
-                  {spot.buildingName} · {spot.floorLabel} · {spot.campusArea}
-                  {spot.isSampleData ? " · Sample" : ""}
-                </Text>
+            <View style={[styles.header, { borderBottomColor: dividerColor }]}>
+              <View style={styles.headerTop}>
+                <View style={styles.heading}>
+                  <Text style={styles.title}>{entry.spot.name}</Text>
+                  <Text style={styles.subtitle}>
+                    {entry.spot.buildingName} · {entry.spot.floorLabel} ·{" "}
+                    {entry.spot.campusArea}
+                    {entry.spot.isSampleData ? " · Sample" : ""}
+                  </Text>
+                </View>
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Close spot details"
+                  onPress={() => {
+                    Haptics.selectionAsync().catch(() => {});
+                    onClose();
+                  }}
+                  style={({ pressed }) => [
+                    styles.closeBtn,
+                    increaseContrast && styles.closeBtnHighContrast,
+                    pressed && styles.closeBtnPressed,
+                  ]}
+                >
+                  <Ionicons name="close" size={20} color={COLORS.textSecondary} />
+                </Pressable>
               </View>
 
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Close spot details"
-                onPress={() => {
-                  Haptics.selectionAsync().catch(() => {});
-                  onClose();
-                }}
-                style={({ pressed }) => [
-                  styles.closeBtn,
-                  increaseContrast && styles.closeBtnHighContrast,
-                  pressed && styles.closeBtnPressed,
-                ]}
-              >
-                <Ionicons name="close" size={20} color={COLORS.textSecondary} />
-              </Pressable>
-            </View>
+              <View style={styles.statusRow}>
+                <ScheduleBadge
+                  schedule={entry.schedule}
+                  increaseContrast={increaseContrast}
+                />
+                <Text style={styles.statusDetail}>{entry.schedule.detail}</Text>
+              </View>
 
-            <View style={styles.statusRow}>
-              <ScheduleBadge
-                schedule={schedule}
+              <SpotAttributeChips
+                spot={entry.spot}
                 increaseContrast={increaseContrast}
               />
-              <Text style={styles.statusDetail}>{schedule.detail}</Text>
             </View>
 
-            <SpotAttributeChips
-              spot={spot}
-              increaseContrast={increaseContrast}
-            />
-          </View>
-
-          <ScrollView
-            automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={[
-              styles.body,
-              { paddingBottom: Math.max(insets.bottom, 16) + 28 },
-            ]}
-          >
-            <SpotDetailsContent
-              spot={spot}
-              condition={condition}
-              schedule={schedule}
-              showOnMapButton={showOnMapButton}
-              onShowOnMap={onShowOnMap}
-              onAddObservation={onAddObservation}
-            />
-          </ScrollView>
-        </View>
-      )}
+            <ScrollView
+              automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={[
+                styles.body,
+                { paddingBottom: Math.max(insets.bottom, 16) + 28 },
+              ]}
+            >
+              <SpotDetailsContent
+                spot={entry.spot}
+                condition={entry.condition}
+                schedule={entry.schedule}
+                showOnMapButton={showOnMapButton}
+                onShowOnMap={onShowOnMap}
+                onAddObservation={onAddObservation}
+              />
+            </ScrollView>
+          </>
+        )}
+      </View>
     </Modal>
   );
 }

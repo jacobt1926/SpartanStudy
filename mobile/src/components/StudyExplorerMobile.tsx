@@ -34,6 +34,7 @@ export function StudyExplorerMobile() {
   const [selectedSpotId, setSelectedSpotId] = useState<string | null>(null);
   const [buildingId, setBuildingId] = useState<string | null>(null);
   const [detailSpotId, setDetailSpotId] = useState<string | null>(null);
+  const [sheetPeekHeight, setSheetPeekHeight] = useState<number | null>(null);
   const [recordedObservations, setRecordedObservations] = useState<
     ObservationEvent[]
   >([]);
@@ -147,6 +148,7 @@ export function StudyExplorerMobile() {
           groups={groups}
           selectedGroupId={selectedSpot ? groupId(selectedSpot) : null}
           sheetVisibleHeight={sheetVisibleHeight}
+          sheetPeekHeight={sheetPeekHeight}
           onSelectGroup={selectGroup}
         />
       ) : (
@@ -183,6 +185,7 @@ export function StudyExplorerMobile() {
           condition={selectedCondition}
           schedule={selectedSchedule}
           sheetVisibleHeight={sheetVisibleHeight}
+          onPeekHeightChange={setSheetPeekHeight}
           onAddObservation={handleAddObservation}
           onClose={() => selectGroup(null)}
         />
