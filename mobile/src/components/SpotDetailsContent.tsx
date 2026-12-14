@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Pressable,
   StyleSheet,
@@ -14,9 +14,9 @@ import {
   NOISE_LABELS,
   POSTED_QUIET_RULE_LABELS,
   PRIVACY_LABELS,
-  SPOT_TYPE_LABELS,
   TRI_STATE_LABELS,
 } from "@/lib/spots/constants";
+import { getSpotHoursBreakdown } from "@/lib/spots/schedule";
 import type {
   CurrentConditionSummary,
   ObservationEvent,
@@ -27,7 +27,6 @@ import type {
 import { useAccessibilityPreferences } from "../hooks/useAccessibilityPreferences";
 import { COLORS, RADII, SPACING, TYPE } from "../theme";
 import {
-  formatCapacity,
   getAccessibilitySummaryText,
   openDirectionsToSpot,
 } from "../utils/spotFormatting";
@@ -221,23 +220,31 @@ function DisclosureSection({
 export function SpotDetailsContent({
   spot,
   schedule,
+  nowMs,
   showOnMapButton = false,
   onShowOnMap,
 }: {
   spot: StudySpot;
   condition?: CurrentConditionSummary;
   schedule: ScheduleEvaluation;
+  nowMs?: number;
   showOnMapButton?: boolean;
   onShowOnMap?: () => void;
   onAddObservation?: (event: ObservationEvent) => void;
 }) {
   const { width, fontScale } = useWindowDimensions();
   const { increaseContrast } = useAccessibilityPreferences();
+  const [hoursOpen, setHoursOpen] = useState(false);
+
+  useEffect(() => {
+    setHoursOpen(false);
+  }, [spot.id]);
 
   const stackColumns = fontScale >= 1.35 || width < 340;
   const separatorColor = increaseContrast
     ? COLORS.separatorHighContrast
     : COLORS.separator;
+  const hoursBreakdown = getSpotHoursBreakdown(spot, nowMs ?? Date.now());
   const isPublicAccess =
     spot.access.length === 1 && spot.access[0] === "public";
   const accessSummary = spot.access.map((item) => ACCESS_LABELS[item]).join(", ");
@@ -303,31 +310,47 @@ export function SpotDetailsContent({
       {/* Photos — single image or horizontal gallery with placeholder fallback */}
       <SpotPhotoGallery spot={spot} />
 
-      {spot.spotType !== "outdoor" && (
-        <View style={styles.section}>
-          <Text accessibilityRole="header" style={styles.sectionHeading}>How to find it</Text>
-          <Text style={styles.description}>{spot.buildingName}</Text>
-          {spot.verificationStatus !== "verified" && (
-            <Text style={styles.routeWarning}>Unverified directions · Check signs on site.</Text>
-          )}
-          {steps.map((step, index) => (
-            <View key={index} accessible style={styles.routeStep}>
-              <View style={styles.stepNumber}>
-                <Text style={styles.stepLabel}>{index + 1}</Text>
-              </View>
-              <View style={styles.stepBody}>
-                <Text style={styles.stepLabel}>{step.title}</Text>
-                <Text selectable style={styles.description}>{step.text}</Text>
-              </View>
-            </View>
-          ))}
-        </View>
-      )}
-
       {/* About — open editorial text on the sheet */}
       <View style={styles.section}>
         <Text style={styles.sectionHeading}>About</Text>
         <Text style={styles.description}>{spot.description}</Text>
+
+        {spot.spotType !== "outdoor" && (
+          <View style={styles.aboutDisclosureWrap}>
+            <DisclosureSection
+              title="How to find it"
+              hint={spot.buildingName}
+              icon="navigate-outline"
+              increaseContrast={increaseContrast}
+            >
+              <View style={styles.disclosureGroupRows}>
+                {steps.map((step, index) => (
+                  <SpaceDetailRow
+                    key={step.title}
+                    label={step.title}
+                    value={step.text}
+                    stackLayout
+                    showDivider={index < steps.length - 1}
+                    separatorColor={separatorColor}
+                  />
+                ))}
+              </View>
+
+              {spot.verificationStatus !== "verified" && (
+                <View
+                  style={[
+                    styles.notesSection,
+                    { borderTopColor: separatorColor },
+                  ]}
+                >
+                  <Text style={styles.routeWarning}>
+                    Unverified directions · Check signs on site.
+                  </Text>
+                </View>
+              )}
+            </DisclosureSection>
+          </View>
+        )}
       </View>
 
       {/* Environment — unboxed rows matching Apple Maps' Ratings rhythm */}
@@ -397,13 +420,81 @@ export function SpotDetailsContent({
           </View>
           <View style={styles.factContent}>
             <Text style={styles.factTitle}>Hours</Text>
-            <Text style={styles.factBody}>
-              <Text style={styles.factBodyStrong}>{schedule.label}</Text>
-              {" · "}
-              {schedule.detail}
-            </Text>
+            {hoursBreakdown.hasSchedule ? (
+              <Text style={styles.factBody}>
+                <Text style={styles.factBodyStrong}>
+                  {hoursBreakdown.today.dayName}
+                </Text>
+                {" · "}
+                {hoursBreakdown.today.isClosed
+                  ? hoursBreakdown.today.closedReason
+                    ? `Closed (${hoursBreakdown.today.closedReason})`
+                    : "Closed"
+                  : hoursBreakdown.today.hoursText}
+                {!hoursBreakdown.today.isClosed && schedule.status !== "unknown"
+                  ? ` · ${schedule.label}`
+                  : ""}
+              </Text>
+            ) : (
+              <Text style={styles.factBody}>
+                <Text style={styles.factBodyStrong}>{schedule.label}</Text>
+                {hoursBreakdown.todaySummary !== schedule.label
+                  ? ` · ${hoursBreakdown.todaySummary}`
+                  : null}
+              </Text>
+            )}
           </View>
         </View>
+
+        {hoursBreakdown.hasSchedule && (
+          <View style={styles.hoursDropdownWrap}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ expanded: hoursOpen }}
+              accessibilityLabel="Rest of the week hours"
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                setHoursOpen((prev) => !prev);
+              }}
+              style={({ pressed }) => [
+                styles.hoursDropdownTrigger,
+                { borderTopColor: separatorColor },
+                pressed && styles.hoursDropdownTriggerPressed,
+              ]}
+            >
+              <Text style={styles.hoursDropdownTitle}>Rest of the week</Text>
+              <Ionicons
+                name={hoursOpen ? "chevron-up" : "chevron-down"}
+                size={18}
+                color={COLORS.textMuted}
+              />
+            </Pressable>
+
+            {hoursOpen && (
+              <View
+                style={[
+                  styles.hoursDropdownList,
+                  { borderTopColor: separatorColor },
+                ]}
+              >
+                {hoursBreakdown.restOfWeek.map((entry, index) => (
+                  <SpaceDetailRow
+                    key={entry.weekday}
+                    label={entry.dayName}
+                    value={
+                      entry.isClosed && entry.closedReason
+                        ? `Closed (${entry.closedReason})`
+                        : entry.hoursText
+                    }
+                    stackLayout={stackColumns}
+                    showDivider={index < hoursBreakdown.restOfWeek.length - 1}
+                    separatorColor={separatorColor}
+                  />
+                ))}
+              </View>
+            )}
+          </View>
+        )}
 
         {!isPublicAccess && (
           <>
@@ -430,58 +521,6 @@ export function SpotDetailsContent({
       </View>
 
       <View style={styles.disclosuresGroup}>
-        <DisclosureSection
-          title="Space, hours & amenities"
-          hint={SPOT_TYPE_LABELS[spot.spotType]}
-          icon="layers-outline"
-          increaseContrast={increaseContrast}
-        >
-          <View style={styles.disclosureGroupRows}>
-            <SpaceDetailRow
-              label="Area / room"
-              value={spot.roomOrArea}
-              stackLayout={stackColumns}
-              showDivider
-              separatorColor={separatorColor}
-            />
-            <SpaceDetailRow
-              label="Quiet policy"
-              value={POSTED_QUIET_RULE_LABELS[spot.postedQuietRule]}
-              stackLayout={stackColumns}
-              showDivider
-              separatorColor={separatorColor}
-            />
-            <SpaceDetailRow
-              label="Access"
-              value={accessSummary}
-              stackLayout={stackColumns}
-              showDivider
-              separatorColor={separatorColor}
-            />
-            <SpaceDetailRow
-              label="Capacity"
-              value={formatCapacity(spot)}
-              stackLayout={stackColumns}
-              showDivider={false}
-              separatorColor={separatorColor}
-            />
-          </View>
-
-          <View style={[styles.notesSection, { borderTopColor: separatorColor }]}>
-            <Text style={styles.noteText} selectable>
-              <Text style={styles.noteLabel}>
-                Weekly hours ({spot.hours.timezone}):{" "}
-              </Text>
-              {spot.hours.displaySummary}
-            </Text>
-            <Text style={styles.noteText}>{spot.accessDetails}</Text>
-            {spot.amenitiesNote ? (
-              <Text style={styles.noteText}>{spot.amenitiesNote}</Text>
-            ) : null}
-            <Text style={styles.noteText}>{spot.capacity.boundaryNote}</Text>
-          </View>
-        </DisclosureSection>
-
         <DisclosureSection
           title="Accessibility features"
           hint={getAccessibilitySummaryText(spot)}
@@ -566,19 +605,10 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     color: COLORS.textPrimary,
   },
-  routeWarning: { ...TYPE.subhead, color: COLORS.statusAmberText },
-  routeStep: { flexDirection: "row", gap: SPACING.md, paddingTop: SPACING.md },
-  stepNumber: {
-    minWidth: 30,
-    minHeight: 30,
-    alignSelf: "flex-start",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: COLORS.accentTint,
-    borderRadius: 16,
+  routeWarning: { ...TYPE.footnote, color: COLORS.statusAmberText },
+  aboutDisclosureWrap: {
+    marginTop: SPACING.sm,
   },
-  stepBody: { flex: 1, gap: SPACING.xs },
-  stepLabel: { ...TYPE.callout, fontWeight: "600", color: COLORS.brandGlow },
   actionRow: {
     flexDirection: "row",
     alignItems: "stretch",
@@ -700,6 +730,32 @@ const styles = StyleSheet.create({
   factBodyStrong: {
     fontWeight: "600",
     color: COLORS.textPrimary,
+  },
+  hoursDropdownWrap: {
+    marginLeft: 32,
+  },
+  hoursDropdownTrigger: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 10,
+    gap: SPACING.md,
+  },
+  hoursDropdownTriggerPressed: {
+    backgroundColor: COLORS.surfaceControl,
+    marginHorizontal: -8,
+    paddingHorizontal: 8,
+    borderRadius: RADII.md,
+  },
+  hoursDropdownTitle: {
+    ...TYPE.subheadEmphasized,
+    color: COLORS.textPrimary,
+  },
+  hoursDropdownList: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingBottom: SPACING.xs,
   },
   disclosuresGroup: {
     gap: 0,

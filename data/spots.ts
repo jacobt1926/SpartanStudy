@@ -317,9 +317,16 @@ export const studyspots: StudySpot[] = [
       details: "Elevator reaches 2nd floor; table clearance not yet measured.",
     },
     hours: {
-      status: "unknown",
-      displaySummary: "Building hours unverified (sample)",
-      source: "Pending verification",
+      status: "scheduled",
+      weekly: [
+        { days: [0], openTime: "11:30", closeTime: "13:00" },
+        { days: [1, 2, 3, 4], openTime: "08:00", closeTime: "13:00" },
+        { days: [5], openTime: "08:00", closeTime: "17:00" },
+        { days: [6], openTime: "09:30", closeTime: "17:30" },
+      ],
+      displaySummary:
+        "Sun 11:30 AM–1:00 PM · Mon–Thu 8:00 AM–1:00 PM · Fri 8:00 AM–5:00 PM · Sat 9:30 AM–5:30 PM",
+      source: "Apple Maps (Wells Hall)",
     },
   }),
 
@@ -328,7 +335,7 @@ export const studyspots: StudySpot[] = [
     name: "Wells Hall Discombobulator",
     buildingName: "Wells Hall",
     campusArea: "Central Campus",
-    floorLabel: "Upper floor (B-Wing atrium)",
+    floorLabel: "3rd floor (B-Wing atrium)",
     roomOrArea: "Atrium balcony table overlooking the hanging sculpture",
     spotType: "lounge",
     lngLat: [-84.48204, 42.72753],
@@ -338,7 +345,7 @@ export const studyspots: StudySpot[] = [
     entranceNote:
       "Enter Wells Hall (619 Red Cedar Rd) through the B-Wing glass atrium entrance off Red Cedar Road.",
     indoorDirections:
-      "From the B-Wing atrium lobby, take the stairs or elevator up to the upper atrium balcony railing facing the suspended sculpture.",
+      "From the B-Wing atrium lobby, take the stairs or elevator up to the 3rd floor atrium balcony railing facing the suspended sculpture.",
     typicalNoise: "conversational",
     postedQuietRule: "unknown",
     privacy: "open",
@@ -364,10 +371,16 @@ export const studyspots: StudySpot[] = [
         "Wells Hall provides barrier-free entrances and B-Wing elevators to upper atrium levels; table clearance not yet measured.",
     },
     hours: {
-      status: "unknown",
+      status: "scheduled",
+      weekly: [
+        { days: [0], openTime: "11:30", closeTime: "13:00" },
+        { days: [1, 2, 3, 4], openTime: "08:00", closeTime: "13:00" },
+        { days: [5], openTime: "08:00", closeTime: "17:00" },
+        { days: [6], openTime: "09:30", closeTime: "17:30" },
+      ],
       displaySummary:
-        "Building hours unverified (typically Mon–Fri 7:00 AM–6:00 PM)",
-      source: "MSU IPF general building schedule (verify current semester hours)",
+        "Sun 11:30 AM–1:00 PM · Mon–Thu 8:00 AM–1:00 PM · Fri 8:00 AM–5:00 PM · Sat 9:30 AM–5:30 PM",
+      source: "Apple Maps (Wells Hall)",
     },
     photos: [
       {

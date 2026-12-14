@@ -26,6 +26,7 @@ type SpotDetailModalProps = {
   spot: StudySpot | null;
   condition?: CurrentConditionSummary;
   schedule?: ScheduleEvaluation;
+  nowMs?: number;
   showOnMapButton: boolean;
   onClose: () => void;
   onShowOnMap: () => void;
@@ -42,6 +43,7 @@ export function SpotDetailModal({
   spot,
   condition,
   schedule,
+  nowMs,
   showOnMapButton,
   onClose,
   onShowOnMap,
@@ -101,7 +103,6 @@ export function SpotDetailModal({
                   <Text style={styles.subtitle}>
                     {entry.spot.buildingName} · {entry.spot.floorLabel} ·{" "}
                     {entry.spot.campusArea}
-                    {entry.spot.isSampleData ? " · Sample" : ""}
                   </Text>
                 </View>
 
@@ -127,7 +128,6 @@ export function SpotDetailModal({
                   schedule={entry.schedule}
                   increaseContrast={increaseContrast}
                 />
-                <Text style={styles.statusDetail}>{entry.schedule.detail}</Text>
               </View>
 
               <SpotAttributeChips
@@ -148,6 +148,7 @@ export function SpotDetailModal({
                 spot={entry.spot}
                 condition={entry.condition}
                 schedule={entry.schedule}
+                nowMs={nowMs}
                 showOnMapButton={showOnMapButton}
                 onShowOnMap={onShowOnMap}
                 onAddObservation={onAddObservation}
@@ -206,11 +207,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     flexWrap: "wrap",
     gap: SPACING.sm,
-  },
-  statusDetail: {
-    ...TYPE.footnote,
-    color: COLORS.textSecondary,
-    flexShrink: 1,
   },
   closeBtn: {
     width: 44,

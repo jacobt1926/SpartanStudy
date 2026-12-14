@@ -16,8 +16,39 @@ type LocalDateParts = {
 type ParsedInterval = {
   openMinutes: number;
   closeMinutes: number;
+  openTimeLabel: string;
   closeTimeLabel: string;
 };
+
+export type DailyHoursEntry = {
+  weekday: Weekday;
+  dayName: string;
+  hoursText: string;
+  isClosed: boolean;
+  closedReason?: string;
+};
+
+export type SpotHoursBreakdown =
+  | {
+      hasSchedule: false;
+      todaySummary: string;
+      restOfWeek: [];
+    }
+  | {
+      hasSchedule: true;
+      today: DailyHoursEntry;
+      restOfWeek: DailyHoursEntry[];
+    };
+
+const WEEKDAY_NAMES: readonly string[] = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
 
 const WEEKDAY_MAP: Record<string, Weekday> = {
   Sun: 0,
@@ -77,10 +108,10 @@ export function getLocalDateParts(nowMs: number, timeZone: string): LocalDatePar
   };
 }
 
-function getPreviousDateStr(dateStr: string): string {
+function getOffsetDateStr(dateStr: string, offsetDays: number): string {
   const [y, m, d] = dateStr.split("-").map(Number);
-  const prev = new Date(Date.UTC(y, m - 1, d - 1));
-  return prev.toISOString().slice(0, 10);
+  const shifted = new Date(Date.UTC(y, m - 1, d + offsetDays));
+  return shifted.toISOString().slice(0, 10);
 }
 
 function toParsedIntervals(intervals: HoursInterval[]): ParsedInterval[] {
@@ -92,6 +123,7 @@ function toParsedIntervals(intervals: HoursInterval[]): ParsedInterval[] {
     parsed.push({
       openMinutes,
       closeMinutes,
+      openTimeLabel: formatTime12h(interval.openTime),
       closeTimeLabel: formatTime12h(interval.closeTime),
     });
   }
@@ -161,7 +193,7 @@ export function evaluateSpotSchedule(
 
   const tz = hours.timezone || DEFAULT_TIMEZONE;
   const localNow = getLocalDateParts(nowMs, tz);
-  const yesterdayDate = getPreviousDateStr(localNow.dateStr);
+  const yesterdayDate = getOffsetDateStr(localNow.dateStr, -1);
   const yesterdayWeekday = ((localNow.weekday + 6) % 7) as Weekday;
 
   // Check if yesterday's overnight shift extends past midnight into right now.
@@ -231,5 +263,88 @@ export function evaluateSpotSchedule(
     status: "closed",
     label: "Closed now",
     detail: hours.displaySummary,
+  };
+}
+
+function formatEffectiveDayHours(
+  hours: SpotHours,
+  dateStr: string,
+  weekday: Weekday,
+): DailyHoursEntry {
+  const dayName = WEEKDAY_NAMES[weekday];
+  const effective = getEffectiveIntervalsForDay(hours, dateStr, weekday);
+
+  if (effective.intervals.length === 0) {
+    return {
+      weekday,
+      dayName,
+      hoursText: "Closed",
+      isClosed: true,
+      closedReason: effective.closedReason,
+    };
+  }
+
+  const parts = effective.intervals.map((interval) =>
+    interval.openMinutes === 0 && interval.closeMinutes === 1440
+      ? "Open 24 hours"
+      : `${interval.openTimeLabel}–${interval.closeTimeLabel}`,
+  );
+
+  return {
+    weekday,
+    dayName,
+    hoursText: parts.join(", "),
+    isClosed: false,
+  };
+}
+
+/**
+ * Returns today's hours and the remaining 6 days of the week in the spot's local timezone.
+ */
+export function getSpotHoursBreakdown(
+  spot: StudySpot,
+  nowMs: number | null,
+): SpotHoursBreakdown {
+  const { hours } = spot;
+
+  if (hours.status === "conflicting") {
+    return {
+      hasSchedule: false,
+      todaySummary: hours.displaySummary || "Hours conflicting",
+      restOfWeek: [],
+    };
+  }
+
+  if (hours.status === "unknown" || hours.weekly.length === 0) {
+    return {
+      hasSchedule: false,
+      todaySummary: hours.displaySummary || "Hours unknown",
+      restOfWeek: [],
+    };
+  }
+
+  if (nowMs === null) {
+    return {
+      hasSchedule: false,
+      todaySummary: hours.displaySummary,
+      restOfWeek: [],
+    };
+  }
+
+  const tz = hours.timezone || DEFAULT_TIMEZONE;
+  const localNow = getLocalDateParts(nowMs, tz);
+  const today = formatEffectiveDayHours(hours, localNow.dateStr, localNow.weekday);
+  const restOfWeek: DailyHoursEntry[] = [];
+
+  for (let offset = 1; offset <= 6; offset += 1) {
+    const nextWeekday = ((localNow.weekday + offset) % 7) as Weekday;
+    const nextDateStr = getOffsetDateStr(localNow.dateStr, offset);
+    restOfWeek.push(formatEffectiveDayHours(hours, nextDateStr, nextWeekday));
+  }
+
+  return {
+    hasSchedule: true,
+    today,
+    restOfWeek,
   };
 }

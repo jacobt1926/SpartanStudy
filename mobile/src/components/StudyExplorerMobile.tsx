@@ -180,6 +180,7 @@ export function StudyExplorerMobile() {
         <SpotBottomSheet
           building={building}
           schedules={schedulesById}
+          nowMs={nowMs}
           onOpenSpot={setDetailSpotId}
           spot={selectedSpot}
           condition={selectedCondition}
@@ -203,6 +204,7 @@ export function StudyExplorerMobile() {
         spot={detailSpot}
         condition={detailCondition}
         schedule={detailSchedule}
+        nowMs={nowMs}
         showOnMapButton={viewMode === "list"}
         onClose={() => setDetailSpotId(null)}
         onShowOnMap={() => {

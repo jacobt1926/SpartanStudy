@@ -32,9 +32,68 @@ import type { SpotGroup } from "@/lib/spots/buildings";
 import { BuildingSpots } from "./BuildingSpots";
 
 export const SHEET_DISMISSED_HEIGHT = -48;
+const VELOCITY_PROJECTION_MS = 180;
+
+type SheetDetent = "peek" | "half" | "full";
+
+function resolveSnapTarget({
+  currentHeight,
+  startHeight,
+  vy,
+  dy,
+  peekHeight,
+  halfHeight,
+  fullHeight,
+}: {
+  currentHeight: number;
+  startHeight: number;
+  vy: number;
+  dy: number;
+  peekHeight: number;
+  halfHeight: number | null;
+  fullHeight: number;
+}): { action: "dismiss" } | { action: "snap"; detent: SheetDetent; height: number } {
+  const detents: Array<{ detent: SheetDetent; height: number }> = [
+    { detent: "peek", height: peekHeight },
+    ...(halfHeight !== null ? [{ detent: "half" as const, height: halfHeight }] : []),
+    { detent: "full", height: fullHeight },
+  ];
+
+  const projected = currentHeight - vy * VELOCITY_PROJECTION_MS;
+
+  // Prevent accidental full dismissal on a short flick from an expanded state:
+  // only allow dismissing when starting from/near peek, or after a substantial downward drag.
+  const startedExpanded = startHeight > peekHeight + 48;
+  const draggedNearOrBelowPeek = currentHeight < peekHeight - 24;
+  const strongIntentionalDismiss = dy > 140 && vy > 1.2 && currentHeight < peekHeight + 60;
+  const canDismiss =
+    !startedExpanded || draggedNearOrBelowPeek || strongIntentionalDismiss;
+
+  const dismissMidpoint = (peekHeight + SHEET_DISMISSED_HEIGHT) / 2;
+  if (
+    canDismiss &&
+    (projected <= dismissMidpoint ||
+      currentHeight < peekHeight - 72 ||
+      (dy > 24 && vy > 0.85 && startHeight <= peekHeight + 48))
+  ) {
+    return { action: "dismiss" };
+  }
+
+  let best = detents[0];
+  let bestDist = Math.abs(projected - best.height);
+  for (let i = 1; i < detents.length; i++) {
+    const dist = Math.abs(projected - detents[i].height);
+    if (dist < bestDist) {
+      best = detents[i];
+      bestDist = dist;
+    }
+  }
+
+  return { action: "snap", detent: best.detent, height: best.height };
+}
 
 export function getSheetPeekVisibleHeight(bottomInset: number): number {
-  return 216 + Math.max(bottomInset, 12);
+  return 168 + Math.min(bottomInset, 12);
 }
 
 type SheetEntry = {
@@ -46,6 +105,7 @@ type SheetEntry = {
 type SpotBottomSheetProps = {
   building?: SpotGroup;
   schedules: Map<string, ScheduleEvaluation>;
+  nowMs?: number;
   onOpenSpot: (id: string) => void;
   spot: StudySpot | null;
   condition?: CurrentConditionSummary;
@@ -59,6 +119,7 @@ type SpotBottomSheetProps = {
 export function SpotBottomSheet({
   building,
   schedules,
+  nowMs,
   onOpenSpot,
   spot,
   condition,
@@ -72,7 +133,8 @@ export function SpotBottomSheet({
   const insets = useSafeAreaInsets();
   const { reduceMotion, reduceTransparency, increaseContrast } =
     useAccessibilityPreferences();
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [detent, setDetent] = useState<SheetDetent>("peek");
+  const isExpanded = detent !== "peek";
   const [measuredPeekHeight, setMeasuredPeekHeight] = useState(0);
   const [isScrolledFromTop, setIsScrolledFromTop] = useState(false);
 
@@ -95,16 +157,28 @@ export function SpotBottomSheet({
   const isRegularWidth = screenWidth >= 680;
   const sheetHeight = Math.round(screenHeight * 0.88);
   const basePeekHeight = getSheetPeekVisibleHeight(insets.bottom);
-  const peekVisibleHeight = Math.max(
-    building ? Math.min(sheetHeight * 0.78, screenHeight * 0.48) : basePeekHeight,
-    measuredPeekHeight > 0 ? measuredPeekHeight + Math.max(insets.bottom, 12) : 0,
-  );
+  const peekVisibleHeight = building
+    ? Math.max(
+        Math.min(sheetHeight * 0.78, screenHeight * 0.48),
+        measuredPeekHeight > 0 ? measuredPeekHeight + Math.max(insets.bottom, 12) : 0,
+      )
+    : measuredPeekHeight > 0
+      ? measuredPeekHeight
+      : basePeekHeight;
+  const candidateHalfHeight = Math.round(screenHeight * 0.5);
+  const halfVisibleHeight =
+    candidateHalfHeight > peekVisibleHeight + 80 &&
+    candidateHalfHeight < sheetHeight - 80
+      ? candidateHalfHeight
+      : null;
 
   const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const currentVisibleHeightRef = useRef(SHEET_DISMISSED_HEIGHT);
   const dragStartVisibleHeightRef = useRef(peekVisibleHeight);
+  const detentRef = useRef<SheetDetent>(detent);
   const isExpandedRef = useRef(isExpanded);
   const sheetHeightRef = useRef(sheetHeight);
+  const halfVisibleHeightRef = useRef<number | null>(halfVisibleHeight);
   const peekVisibleHeightRef = useRef(peekVisibleHeight);
   const reduceMotionRef = useRef(reduceMotion);
   const onCloseRef = useRef(onClose);
@@ -115,8 +189,10 @@ export function SpotBottomSheet({
   const scrollOffsetYRef = useRef(0);
   const isScrolledFromTopRef = useRef(false);
 
+  detentRef.current = detent;
   isExpandedRef.current = isExpanded;
   sheetHeightRef.current = sheetHeight;
+  halfVisibleHeightRef.current = halfVisibleHeight;
   peekVisibleHeightRef.current = peekVisibleHeight;
   reduceMotionRef.current = reduceMotion;
   onCloseRef.current = onClose;
@@ -187,18 +263,20 @@ export function SpotBottomSheet({
       prevSpotIdRef.current = activeSpotId;
 
       if (isNewSpot) {
-        setIsExpanded(false);
+        setDetent("peek");
         scrollOffsetYRef.current = 0;
         isScrolledFromTopRef.current = false;
         setIsScrolledFromTop(false);
         scrollViewRef.current?.scrollTo({ y: 0, animated: false });
       }
       if (!isDraggingRef.current) {
-        animateTo(
-          isExpandedRef.current && !isNewSpot
+        const targetHeight =
+          !isNewSpot && detentRef.current === "full"
             ? sheetHeightRef.current
-            : peekVisibleHeight,
-        );
+            : !isNewSpot && detentRef.current === "half" && halfVisibleHeightRef.current !== null
+              ? halfVisibleHeightRef.current
+              : peekVisibleHeight;
+        animateTo(targetHeight);
       }
       return;
     }
@@ -214,32 +292,38 @@ export function SpotBottomSheet({
     }
 
     isDismissingRef.current = true;
-    setIsExpanded(false);
+    setDetent("peek");
     animateDismiss(() => {
       isDismissingRef.current = false;
       setDisplayEntry(null);
     });
   }, [activeSpotId, displayEntry, peekVisibleHeight, animateTo, animateDismiss]);
 
+  const snapToDetent = useCallback(
+    (nextDetent: SheetDetent, targetHeight: number) => {
+      isDismissingRef.current = false;
+      if (nextDetent !== detentRef.current) {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      }
+      setDetent(nextDetent);
+      animateTo(targetHeight);
+    },
+    [animateTo],
+  );
+
   const expand = useCallback(() => {
-    isDismissingRef.current = false;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    setIsExpanded(true);
-    animateTo(sheetHeightRef.current);
-  }, [animateTo]);
+    snapToDetent("full", sheetHeightRef.current);
+  }, [snapToDetent]);
 
   const collapseToPeek = useCallback(() => {
-    isDismissingRef.current = false;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    setIsExpanded(false);
-    animateTo(peekVisibleHeightRef.current);
-  }, [animateTo]);
+    snapToDetent("peek", peekVisibleHeightRef.current);
+  }, [snapToDetent]);
 
   const dismiss = useCallback(() => {
     if (isDismissingRef.current) return;
     isDismissingRef.current = true;
     Haptics.selectionAsync().catch(() => {});
-    setIsExpanded(false);
+    setDetent("peek");
     animateDismiss(() => {
       isDismissingRef.current = false;
       alreadyDismissedRef.current = true;
@@ -270,35 +354,31 @@ export function SpotBottomSheet({
     },
     onPanResponderRelease: (_: unknown, gesture: PanResponderGestureState) => {
       isDraggingRef.current = false;
-      const current = currentVisibleHeightRef.current;
-      const peek = peekVisibleHeightRef.current;
+      const result = resolveSnapTarget({
+        currentHeight: currentVisibleHeightRef.current,
+        startHeight: dragStartVisibleHeightRef.current,
+        vy: gesture.vy,
+        dy: gesture.dy,
+        peekHeight: peekVisibleHeightRef.current,
+        halfHeight: halfVisibleHeightRef.current,
+        fullHeight: sheetHeightRef.current,
+      });
 
-      if (!isExpandedRef.current) {
-        if (current < peek - 72 || gesture.vy > 0.85) {
-          dismiss();
-        } else if (current > peek + 65 || gesture.vy < -0.6) {
-          expand();
-        } else {
-          animateTo(peek);
-        }
-        return;
-      }
-
-      if (current < peek - 80 || gesture.vy > 1.35) {
+      if (result.action === "dismiss") {
         dismiss();
-      } else if (current < sheetHeightRef.current - 75 || gesture.vy > 0.65) {
-        collapseToPeek();
       } else {
-        animateTo(sheetHeightRef.current);
+        snapToDetent(result.detent, result.height);
       }
     },
     onPanResponderTerminate: () => {
       isDraggingRef.current = false;
-      animateTo(
-        isExpandedRef.current
+      const targetHeight =
+        detentRef.current === "full"
           ? sheetHeightRef.current
-          : peekVisibleHeightRef.current,
-      );
+          : detentRef.current === "half" && halfVisibleHeightRef.current !== null
+            ? halfVisibleHeightRef.current
+            : peekVisibleHeightRef.current;
+      animateTo(targetHeight);
     },
     onPanResponderTerminationRequest: () => false,
     onShouldBlockNativeResponder: () => true,
@@ -494,7 +574,6 @@ export function SpotBottomSheet({
               <Text style={styles.title}>{building ? building.anchor.buildingName : entry.spot.name}</Text>
               <Text style={styles.subtitle}>
                 {building ? `${building.matches.length} of ${building.spots.length} spots · ${building.anchor.campusArea}` : `${entry.spot.buildingName} · ${entry.spot.floorLabel}`}
-                {entry.spot.isSampleData ? " · Sample" : ""}
               </Text>
             </View>
             <Pressable
@@ -511,54 +590,22 @@ export function SpotBottomSheet({
             </Pressable>
           </View>
 
-          {!building && <View style={styles.statusRow}>
-            <ScheduleBadge
-              schedule={entry.schedule}
-              increaseContrast={increaseContrast}
-            />
-            <Text style={styles.statusDetail}>{entry.schedule.detail}</Text>
-          </View>}
-
           <View style={styles.footerRow}>
-            {building ? <Text style={styles.subtitle}>Study spots</Text> : <SpotAttributeChips
-              spot={entry.spot}
-              increaseContrast={increaseContrast}
-            />}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ expanded: isExpanded }}
-              accessibilityLabel={
-                isExpanded ? "Show less detail" : building ? "Browse building" : "View spot details"
-              }
-              onPress={() => (isExpanded ? collapseToPeek() : expand())}
-              style={({ pressed }) => [
-                styles.ctaBtn,
-                isExpanded ? styles.ctaBtnSecondary : styles.ctaBtnPrimary,
-                isExpanded && increaseContrast && styles.ctaBtnHighContrast,
-                pressed &&
-                  (isExpanded
-                    ? styles.ctaBtnSecondaryPressed
-                    : styles.ctaBtnPrimaryPressed),
-              ]}
-            >
-              <Text
-                style={[
-                  styles.ctaText,
-                  isExpanded
-                    ? styles.ctaTextSecondary
-                    : styles.ctaTextPrimary,
-                ]}
-              >
-                {isExpanded ? "Less" : building ? "Expand" : "Details"}
-              </Text>
-              <Ionicons
-                name={isExpanded ? "chevron-down" : "chevron-up"}
-                size={15}
-                color={
-                  isExpanded ? COLORS.textPrimary : COLORS.brandInkOnAccent
-                }
-              />
-            </Pressable>
+            {building ? (
+              <Text style={styles.subtitle}>Study spots</Text>
+            ) : (
+              <View style={styles.badgesRow}>
+                <ScheduleBadge
+                  schedule={entry.schedule}
+                  increaseContrast={increaseContrast}
+                  compact
+                />
+                <SpotAttributeChips
+                  spot={entry.spot}
+                  increaseContrast={increaseContrast}
+                />
+              </View>
+            )}
           </View>
         </View>
 
@@ -596,6 +643,7 @@ export function SpotBottomSheet({
               spot={entry.spot}
               condition={entry.condition}
               schedule={entry.schedule}
+              nowMs={nowMs}
               onAddObservation={onAddObservation}
             />}
           </ScrollView>
@@ -635,7 +683,7 @@ const styles = StyleSheet.create({
   },
   peekSection: {
     paddingHorizontal: SPACING.xl,
-    paddingBottom: 14,
+    paddingBottom: 16,
     gap: 10,
   },
   handleWrap: {
@@ -685,16 +733,11 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surfaceControlPressed,
     transform: [{ scale: 0.95 }],
   },
-  statusRow: {
+  badgesRow: {
     flexDirection: "row",
-    alignItems: "center",
     flexWrap: "wrap",
-    gap: SPACING.sm,
-  },
-  statusDetail: {
-    ...TYPE.footnote,
-    color: COLORS.textSecondary,
-    flexShrink: 1,
+    alignItems: "center",
+    gap: 6,
   },
   footerRow: {
     flexDirection: "row",
@@ -702,44 +745,6 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     flexWrap: "wrap",
     gap: SPACING.sm,
-  },
-  ctaBtn: {
-    minHeight: 44,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: RADII.pill,
-  },
-  ctaBtnPrimary: {
-    backgroundColor: COLORS.accent,
-  },
-  ctaBtnPrimaryPressed: {
-    backgroundColor: COLORS.accentPressed,
-    transform: [{ scale: 0.97 }],
-  },
-  ctaBtnSecondary: {
-    backgroundColor: COLORS.surfaceControl,
-  },
-  ctaBtnHighContrast: {
-    borderWidth: 1,
-    borderColor: COLORS.separatorHighContrast,
-  },
-  ctaBtnSecondaryPressed: {
-    backgroundColor: COLORS.surfaceControlPressed,
-    transform: [{ scale: 0.97 }],
-  },
-  ctaText: {
-    ...TYPE.footnoteEmphasized,
-  },
-  ctaTextPrimary: {
-    fontWeight: "700",
-    color: COLORS.brandInkOnAccent,
-  },
-  ctaTextSecondary: {
-    color: COLORS.textPrimary,
   },
   scrollWrap: {
     flex: 1,

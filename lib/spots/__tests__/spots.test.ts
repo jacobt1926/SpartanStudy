@@ -6,7 +6,7 @@ import { floorName, groupSpots } from "../buildings";
 import { countActiveFilters, filterSpots } from "../filters";
 import { createObservationEvent, deriveCurrentCondition } from "../observations";
 import { getDisplayPhotos, hasPhotoReference, selectPrimaryPhoto } from "../photos";
-import { evaluateSpotSchedule } from "../schedule";
+import { evaluateSpotSchedule, getSpotHoursBreakdown } from "../schedule";
 import type { CurrentConditionSummary, ObservationEvent, ScheduleEvaluation } from "../types";
 
 describe("building discovery", () => {
@@ -125,6 +125,71 @@ describe("schedule evaluation", () => {
     );
     assert.equal(holiday.status, "closed");
     assert.equal(holiday.detail, "Winter holiday closure");
+  });
+
+  it("returns today's hours and the remaining 6 days in order for scheduled spots", () => {
+    const wells = studyspots.find((spot) => spot.id === "wells-hall-b-alcove");
+    assert.ok(wells);
+
+    // Monday 2026-12-14 00:31 EST
+    const mondayBreakdown = getSpotHoursBreakdown(
+      wells,
+      Date.parse("2026-12-14T00:31:00-05:00"),
+    );
+    assert.equal(mondayBreakdown.hasSchedule, true);
+    assert.equal(mondayBreakdown.today.dayName, "Monday");
+    assert.equal(mondayBreakdown.today.hoursText, "8:00 AM–1:00 PM");
+    assert.equal(mondayBreakdown.today.isClosed, false);
+    assert.deepEqual(
+      mondayBreakdown.restOfWeek.map((entry) => [entry.dayName, entry.hoursText]),
+      [
+        ["Tuesday", "8:00 AM–1:00 PM"],
+        ["Wednesday", "8:00 AM–1:00 PM"],
+        ["Thursday", "8:00 AM–1:00 PM"],
+        ["Friday", "8:00 AM–5:00 PM"],
+        ["Saturday", "9:30 AM–5:30 PM"],
+        ["Sunday", "11:30 AM–1:00 PM"],
+      ],
+    );
+
+    // Friday 2026-12-18 14:00 EST
+    const fridayBreakdown = getSpotHoursBreakdown(
+      wells,
+      Date.parse("2026-12-18T14:00:00-05:00"),
+    );
+    assert.equal(fridayBreakdown.hasSchedule, true);
+    assert.equal(fridayBreakdown.today.dayName, "Friday");
+    assert.equal(fridayBreakdown.today.hoursText, "8:00 AM–5:00 PM");
+    assert.equal(fridayBreakdown.restOfWeek[0].dayName, "Saturday");
+    assert.equal(fridayBreakdown.restOfWeek[0].hoursText, "9:30 AM–5:30 PM");
+  });
+
+  it("reflects holiday closures and unknown/conflicting schedules in hours breakdown", () => {
+    // 2026-12-23 (Wednesday) -> 2026-12-25 (Friday) is in restOfWeek
+    const preHoliday = getSpotHoursBreakdown(
+      overnightSpot,
+      Date.parse("2026-12-23T10:00:00-05:00"),
+    );
+    assert.equal(preHoliday.hasSchedule, true);
+    assert.equal(preHoliday.today.dayName, "Wednesday");
+    assert.equal(preHoliday.today.isClosed, true);
+    const friday = preHoliday.restOfWeek.find((entry) => entry.dayName === "Friday");
+    assert.ok(friday);
+    assert.equal(friday.isClosed, true);
+    assert.equal(friday.closedReason, "Winter holiday closure");
+
+    const unknownSpot = defineStudySpot({
+      id: "unknown-breakdown",
+      name: "Unknown Spot",
+      buildingName: "Test Hall",
+      lngLat: [-84.48, 42.73],
+    });
+    const unknownBreakdown = getSpotHoursBreakdown(
+      unknownSpot,
+      Date.parse("2026-12-14T15:00:00-05:00"),
+    );
+    assert.equal(unknownBreakdown.hasSchedule, false);
+    assert.equal(unknownBreakdown.restOfWeek.length, 0);
   });
 });
 
