@@ -2,10 +2,33 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createSampleObservations, defineStudySpot, studyspots } from "../../../data/spots";
 import { DEFAULT_FILTERS } from "../constants";
+import { floorName, groupSpots } from "../buildings";
 import { countActiveFilters, filterSpots } from "../filters";
 import { createObservationEvent, deriveCurrentCondition } from "../observations";
+import { getDisplayPhotos, hasPhotoReference, selectPrimaryPhoto } from "../photos";
 import { evaluateSpotSchedule } from "../schedule";
 import type { CurrentConditionSummary, ObservationEvent, ScheduleEvaluation } from "../types";
+
+describe("building discovery", () => {
+  it("keeps pins fixed and totals intact when filters hide the first spot", () => {
+    const first = { ...studyspots[0], buildingId: "test", floorLabel: "2nd floor (West Wing)" };
+    const second = { ...first, id: "second", floorLabel: "2nd floor (East Wing)" };
+    const hidden = { ...first, id: "hidden", buildingId: "other" };
+    const groups = groupSpots([first, second, hidden], [second]);
+    assert.equal(groups.length, 1);
+    assert.equal(groups[0].anchor, first);
+    assert.deepEqual(groups[0].matches, [second]);
+    assert.deepEqual(groups[0].spots, [first, second]);
+    assert.equal(floorName(first), floorName(second));
+  });
+
+  it("keeps outdoor spots separate even with a shared building ID", () => {
+    const lawn = { ...studyspots[0], spotType: "outdoor" as const };
+    const catalog = [lawn, { ...lawn, id: "patio" }];
+    assert.equal(groupSpots(catalog, catalog).length, 2);
+    assert.deepEqual(groupSpots(catalog, []), []);
+  });
+});
 
 describe("data/spots seed catalog", () => {
   it("provides unique IDs and safe unknown defaults via defineStudySpot", () => {
@@ -238,5 +261,95 @@ describe("filters", () => {
       countActiveFilters({ ...DEFAULT_FILTERS, openNow: true, noise: "quiet" }),
       2,
     );
+  });
+});
+
+describe("spot photos", () => {
+  it("recognizes URL and local asset references while ignoring blank entries", () => {
+    assert.equal(
+      hasPhotoReference({
+        url: "https://example.com/spot.jpg",
+        alt: "Remote photo",
+        caption: "Main entrance",
+        status: "verified",
+      }),
+      true,
+    );
+    assert.equal(
+      hasPhotoReference({
+        asset: "msu-library-2w-quiet",
+        alt: "Bundled key photo",
+        caption: "West carrels",
+        status: "verified",
+      }),
+      true,
+    );
+    assert.equal(
+      hasPhotoReference({
+        asset: 42,
+        alt: "Numeric asset ID",
+        caption: "Atrium",
+        status: "verified",
+      }),
+      true,
+    );
+    assert.equal(
+      hasPhotoReference({
+        url: "   ",
+        alt: "Empty URL",
+        caption: "Placeholder",
+        status: "placeholder",
+      }),
+      false,
+    );
+  });
+
+  it("drops placeholders when media exists and prefers verified photos first", () => {
+    const spotWithMixedPhotos = defineStudySpot({
+      id: "photo-spot",
+      name: "Photo Spot",
+      buildingName: "Test Hall",
+      lngLat: [-84.48, 42.73],
+      photos: [
+        {
+          alt: "Placeholder",
+          caption: "Pending",
+          status: "placeholder",
+        },
+        {
+          url: "https://example.com/unverified.jpg",
+          alt: "Unverified photo",
+          caption: "Draft",
+          status: "placeholder",
+        },
+        {
+          asset: "test-hall-interior",
+          alt: "Verified interior",
+          caption: "Quiet seating area",
+          status: "verified",
+        },
+      ],
+    });
+
+    const display = getDisplayPhotos(spotWithMixedPhotos);
+    assert.equal(display.length, 2);
+    assert.equal(display[0].status, "verified");
+    assert.equal(display[0].asset, "test-hall-interior");
+    assert.equal(selectPrimaryPhoto(spotWithMixedPhotos).asset, "test-hall-interior");
+  });
+
+  it("synthesizes a fallback placeholder when a spot has an empty photos array", () => {
+    const emptyPhotosSpot = defineStudySpot({
+      id: "empty-photos",
+      name: "Empty Photos Spot",
+      buildingName: "Test Hall",
+      lngLat: [-84.48, 42.73],
+      photos: [],
+    });
+
+    const display = getDisplayPhotos(emptyPhotosSpot);
+    assert.equal(display.length, 1);
+    assert.equal(display[0].status, "placeholder");
+    assert.equal(selectPrimaryPhoto(emptyPhotosSpot).alt, "Empty Photos Spot placeholder image");
   });
 });

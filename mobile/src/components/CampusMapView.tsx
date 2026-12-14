@@ -9,20 +9,25 @@ import {
   Text,
   View,
 } from "react-native";
-import MapView, { Marker, PROVIDER_DEFAULT, type Region } from "react-native-maps";
+import MapView, {
+  Marker,
+  PROVIDER_DEFAULT,
+  type MKPointOfInterestCategoryType,
+  type Region,
+} from "react-native-maps";
 import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { StudySpot } from "@/lib/spots/types";
+import type { SpotGroup } from "@/lib/spots/buildings";
 import { COLORS, RADII } from "../theme";
 import { getSheetPeekVisibleHeight } from "./SpotBottomSheet";
 
 type CampusMapViewProps = {
-  spots: StudySpot[];
-  selectedSpotId: string | null;
+  groups: SpotGroup[];
+  selectedGroupId: string | null;
   sheetVisibleHeight: Animated.Value;
-  onSelectSpot: (spotId: string | null) => void;
+  onSelectGroup: (group: SpotGroup | null) => void;
 };
 
 const MSU_INITIAL_REGION: Region = {
@@ -48,6 +53,11 @@ const IOS_CAMERA_ZOOM_RANGE = {
   maxCenterCoordinateDistance: 15000,
   animated: false,
 } as const;
+
+// In react-native-maps Fabric iOS, `mapType` updates after `showsPointsOfInterests`,
+// which can reset the iOS 16+ configuration; `pointsOfInterestFilter` runs after `mapType`
+// and keeps only a category absent from campus so Apple Maps POI labels stay hidden.
+const IOS_HIDDEN_POI_FILTER: MKPointOfInterestCategoryType[] = ["aquarium"];
 
 function isWithinCampusBounds(latitude: number, longitude: number) {
   return (
@@ -76,17 +86,18 @@ function clampCoordinateToBounds(latitude: number, longitude: number) {
  * Replace this wrapper with `@rnmapbox/maps` when using a custom native dev build.
  */
 export function CampusMapView({
-  spots,
-  selectedSpotId,
+  groups,
+  selectedGroupId,
   sheetVisibleHeight,
-  onSelectSpot,
+  onSelectGroup,
 }: CampusMapViewProps) {
   const mapRef = useRef<MapView | null>(null);
   const insets = useSafeAreaInsets();
   const [hasLocationPermission, setHasLocationPermission] = useState(false);
   const [locating, setLocating] = useState(false);
+  const [showLabels, setShowLabels] = useState(false);
 
-  const selectedSpot = spots.find((spot) => spot.id === selectedSpotId) ?? null;
+  const selectedSpot = groups.find((group) => group.id === selectedGroupId)?.anchor;
 
   useEffect(() => {
     if (!selectedSpot || !mapRef.current) return;
@@ -161,11 +172,12 @@ export function CampusMapView({
 
   const handleResetCampus = () => {
     Haptics.selectionAsync().catch(() => {});
-    onSelectSpot(null);
+    onSelectGroup(null);
     mapRef.current?.animateToRegion(MSU_INITIAL_REGION, 350);
   };
 
   const handleRegionChangeComplete = (region: Region) => {
+    setShowLabels((visible) => region.longitudeDelta < (visible ? 0.009 : 0.007));
     const outOfLat =
       region.latitude < MSU_BOUNDS.minLatitude - BOUNDS_EPSILON ||
       region.latitude > MSU_BOUNDS.maxLatitude + BOUNDS_EPSILON;
@@ -196,7 +208,8 @@ export function CampusMapView({
   const buttonsTranslateY = sheetVisibleHeight.interpolate({
     inputRange: [liftStartHeight, peekVisibleHeight],
     outputRange: [0, -buttonLift],
-    extrapolate: "clamp",
+    extrapolateLeft: "clamp",
+    extrapolateRight: "extend",
   });
 
   return (
@@ -205,6 +218,7 @@ export function CampusMapView({
         ref={mapRef}
         style={StyleSheet.absoluteFill}
         provider={PROVIDER_DEFAULT}
+        mapType={Platform.OS === "ios" ? "mutedStandard" : "standard"}
         initialRegion={MSU_INITIAL_REGION}
         cameraZoomRange={
           Platform.OS === "ios" ? IOS_CAMERA_ZOOM_RANGE : undefined
@@ -212,6 +226,10 @@ export function CampusMapView({
         minZoomLevel={Platform.OS === "android" ? 12.5 : undefined}
         maxZoomLevel={Platform.OS === "android" ? 19 : undefined}
         userInterfaceStyle="dark"
+        showsPointsOfInterests={false}
+        pointsOfInterestFilter={
+          Platform.OS === "ios" ? IOS_HIDDEN_POI_FILTER : undefined
+        }
         showsUserLocation={hasLocationPermission}
         showsMyLocationButton={false}
         showsCompass={false}
@@ -219,49 +237,63 @@ export function CampusMapView({
         pitchEnabled={false}
         onRegionChangeComplete={handleRegionChangeComplete}
         onPress={() => {
-          if (selectedSpotId !== null) {
-            onSelectSpot(null);
+          if (selectedGroupId !== null) {
+            onSelectGroup(null);
           }
         }}
       >
-        {spots.map((spot) => {
+        {groups.map((group) => {
+          const spot = group.anchor;
+          const multiple = group.spots.length > 1;
           const [lng, lat] = spot.lngLat;
-          const isSelected = spot.id === selectedSpotId;
+          const isSelected = group.id === selectedGroupId;
+          const labeled = isSelected || showLabels;
+          const label = spot.spotType === "outdoor" ? spot.name : spot.buildingName;
 
           return (
             <Marker
-              key={spot.id}
+              key={group.id}
               coordinate={{ latitude: lat, longitude: lng }}
-              anchor={isSelected ? { x: 0.5, y: 0.9 } : { x: 0.5, y: 0.5 }}
+              anchor={{ x: 0.5, y: labeled ? 22 / 84 : 0.5 }}
+              centerOffset={{ x: 0, y: labeled ? 20 : 0 }}
               zIndex={isSelected ? 10 : 1}
               onPress={(event) => {
                 event.stopPropagation();
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
                   () => {},
                 );
-                onSelectSpot(spot.id);
+                onSelectGroup(group);
               }}
-              accessibilityLabel={`Select ${spot.name}`}
+              accessibilityLabel={multiple ? `${spot.buildingName}, ${group.matches.length} of ${group.spots.length} spots` : `Select ${spot.name}`}
             >
-              {isSelected ? (
-                <View style={styles.selectedPinWrap}>
-                  <Image
-                    source={BRAND_SYMBOL_LOGO}
-                    style={styles.selectedPinImage}
-                    resizeMode="contain"
-                  />
+              <View style={styles.markerStack}>
+                <View style={styles.pinTarget}>
+                  <View style={[styles.countPin, !multiple && styles.singlePin, isSelected && styles.activePin]}>
+                    {multiple ? (
+                      <Text maxFontSizeMultiplier={1.3} style={[styles.count, isSelected && styles.activeText]}>
+                        {group.matches.length}
+                      </Text>
+                    ) : (
+                      <Ionicons name={spot.spotType === "outdoor" ? "leaf" : "book"}
+                        size={16} color={isSelected ? COLORS.brandInkOnAccent : COLORS.white} />
+                    )}
+                  </View>
                 </View>
-              ) : (
-                <View style={styles.markerOuter}>
-                  <View style={styles.markerDot} />
-                </View>
-              )}
+                {labeled && (
+                  <View style={styles.labelSlot}>
+                    <Text numberOfLines={2} maxFontSizeMultiplier={1.1}
+                      style={[styles.pinLabel, isSelected && styles.selectedLabel]}>
+                      {label}
+                    </Text>
+                  </View>
+                )}
+              </View>
             </Marker>
           );
         })}
       </MapView>
 
-      {spots.length === 0 && (
+      {groups.length === 0 && (
         <View style={[styles.emptyPill, { top: Math.max(insets.top, 12) + 102 }]}>
           <Text style={styles.emptyPillText}>
             No spots match the current filters.
@@ -320,17 +352,34 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.background,
   },
-  markerOuter: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: "rgba(48, 209, 88, 0.24)",
-    alignItems: "center",
-    justifyContent: "center",
+  markerStack: { alignItems: "center" },
+  pinTarget: { minWidth: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  count: { fontWeight: "800", color: COLORS.white, fontSize: 16 },
+  activeText: { color: COLORS.brandInkOnAccent },
+  labelSlot: { height: 40, maxWidth: 144, alignItems: "center" },
+  pinLabel: {
+    color: COLORS.white,
+    backgroundColor: COLORS.glassPill,
+    fontSize: 12,
+    lineHeight: 15,
+    fontWeight: "600",
+    textAlign: "center",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 9,
+    overflow: "hidden",
   },
-  selectedPinWrap: {
-    width: 44,
-    height: 44,
+  selectedLabel: { backgroundColor: COLORS.brandForest, color: COLORS.brandGlow },
+  singlePin: { minWidth: 30, height: 30, paddingHorizontal: 5 },
+  activePin: { backgroundColor: COLORS.brandGlow, borderColor: COLORS.brandForest, minWidth: 40, height: 40 },
+  countPin: {
+    minWidth: 36,
+    paddingHorizontal: 8,
+    borderRadius: 22,
+    borderWidth: 2,
+    borderColor: COLORS.white,
+    backgroundColor: COLORS.brandForest,
+    height: 36,
     alignItems: "center",
     justifyContent: "center",
     ...Platform.select({
@@ -341,27 +390,6 @@ const styles = StyleSheet.create({
         shadowOffset: { width: 0, height: 3 },
       },
       android: { elevation: 6 },
-    }),
-  },
-  selectedPinImage: {
-    width: 38,
-    height: 38,
-  },
-  markerDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: COLORS.accent,
-    borderWidth: 2.5,
-    borderColor: COLORS.white,
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOpacity: 0.45,
-        shadowRadius: 4,
-        shadowOffset: { width: 0, height: 2 },
-      },
-      android: { elevation: 4 },
     }),
   },
   emptyPill: {

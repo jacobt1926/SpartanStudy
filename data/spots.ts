@@ -1,5 +1,6 @@
-import { CATEGORY_SCHEMA_VERSION, type ObservationEvent, type StudySpot } from "@/lib/spots/types";
 import { DEFAULT_TIMEZONE } from "@/lib/spots/constants";
+import { createPlaceholderPhoto } from "@/lib/spots/photos";
+import { CATEGORY_SCHEMA_VERSION, type ObservationEvent, type StudySpot } from "@/lib/spots/types";
 
 /**
  * HOW TO ADD A NEW STUDY SPOT
@@ -122,13 +123,7 @@ export function defineStudySpot(input: StudySpotInput): StudySpot {
       source: input.hours?.source ?? "Unverified sample placeholder",
       lastVerifiedAt: input.hours?.lastVerifiedAt ?? null,
     },
-    photos: input.photos ?? [
-      {
-        alt: `${input.name} placeholder image`,
-        caption: "No verified photos uploaded yet.",
-        status: "placeholder",
-      },
-    ],
+    photos: input.photos ?? [createPlaceholderPhoto(input.name)],
     amenitiesNote: input.amenitiesNote ?? null,
     verificationStatus: input.verificationStatus ?? "sample_unverified",
     verificationSource:
@@ -326,6 +321,65 @@ export const studyspots: StudySpot[] = [
       displaySummary: "Building hours unverified (sample)",
       source: "Pending verification",
     },
+  }),
+
+  defineStudySpot({
+    id: "wells-hall-discombobulator",
+    name: "Wells Hall Discombobulator",
+    buildingName: "Wells Hall",
+    campusArea: "Central Campus",
+    floorLabel: "Upper floor (B-Wing atrium)",
+    roomOrArea: "Atrium balcony table overlooking the hanging sculpture",
+    spotType: "lounge",
+    lngLat: [-84.48204, 42.72753],
+    coordinateAccuracy: "verified_spot",
+    description:
+      "Open atrium overlook seating in the Wells Hall B-Wing addition beside Alice Aycock's suspended blue-and-white sculpture, with a multi-story glass curtain wall and natural daylight.",
+    entranceNote:
+      "Enter Wells Hall (619 Red Cedar Rd) through the B-Wing glass atrium entrance off Red Cedar Road.",
+    indoorDirections:
+      "From the B-Wing atrium lobby, take the stairs or elevator up to the upper atrium balcony railing facing the suspended sculpture.",
+    typicalNoise: "conversational",
+    postedQuietRule: "unknown",
+    privacy: "open",
+    capacity: {
+      status: "unknown",
+      boundaryNote:
+        "Round atrium balcony tables beside the glass railing; total seating count not yet verified.",
+    },
+    groupSuitability: "small_group_friendly",
+    access: ["public"],
+    accessDetails:
+      "Open academic building during standard daytime hours (typically weekdays); evening and weekend entry may require an MSU ID.",
+    accessibility: {
+      stepFreeEntrance: "yes",
+      stepFreeRoute: "yes",
+      elevatorNeeded: "yes",
+      elevatorAvailable: "yes",
+      accessibleSeating: "unknown",
+      accessibleRestroomNearby: "yes",
+      sensoryNotes:
+        "Bright natural daylight from the multi-story glass curtain wall; open atrium acoustics between classes.",
+      details:
+        "Wells Hall provides barrier-free entrances and B-Wing elevators to upper atrium levels; table clearance not yet measured.",
+    },
+    hours: {
+      status: "unknown",
+      displaySummary:
+        "Building hours unverified (typically Mon–Fri 7:00 AM–6:00 PM)",
+      source: "MSU IPF general building schedule (verify current semester hours)",
+    },
+    photos: [
+      {
+        asset: "wells-hall-discombobulator",
+        alt: "Round wood-top study table and mesh-back chairs on the Wells Hall B-Wing upper atrium balcony facing the suspended blue-and-white sculpture and tall glass windows",
+        caption:
+          "Wells Hall B-Wing atrium overlook by the hanging sculpture (42.72753° N, 84.48204° W).",
+        status: "verified",
+      },
+    ],
+    amenitiesNote:
+      "Natural daylight, rolling mesh-back chairs, and nearby Wells Hall B-Wing restrooms and elevators.",
   }),
 
   defineStudySpot({

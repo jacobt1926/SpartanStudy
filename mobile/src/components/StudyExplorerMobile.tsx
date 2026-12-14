@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, StyleSheet, View } from "react-native";
 import { DEFAULT_FILTERS } from "@/lib/spots/constants";
+import { groupId, groupSpots, type SpotGroup } from "@/lib/spots/buildings";
 import { countActiveFilters, filterSpots } from "@/lib/spots/filters";
 import { deriveCurrentCondition } from "@/lib/spots/observations";
 import { spotRepository } from "@/lib/spots/repository";
@@ -31,6 +32,7 @@ export function StudyExplorerMobile() {
   const [filters, setFilters] = useState<SpotFilters>(DEFAULT_FILTERS);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [selectedSpotId, setSelectedSpotId] = useState<string | null>(null);
+  const [buildingId, setBuildingId] = useState<string | null>(null);
   const [detailSpotId, setDetailSpotId] = useState<string | null>(null);
   const [recordedObservations, setRecordedObservations] = useState<
     ObservationEvent[]
@@ -77,6 +79,16 @@ export function StudyExplorerMobile() {
     [initialSpots, conditionsById, schedulesById, filters],
   );
 
+  const groups = useMemo(() => groupSpots(initialSpots, filteredSpots), [initialSpots, filteredSpots]);
+  const building = groups.find((group) => group.id === buildingId);
+  useEffect(() => {
+    if (!building) setBuildingId(null);
+  }, [building]);
+  const selectGroup = (group: SpotGroup | null) => {
+    setBuildingId(group && group.spots.length > 1 ? group.id : null);
+    setSelectedSpotId(group?.spots.length === 1 ? group.anchor.id : null);
+  };
+
   const activeFilterCount = useMemo(
     () => countActiveFilters(filters),
     [filters],
@@ -89,7 +101,7 @@ export function StudyExplorerMobile() {
     : null;
 
   const selectedSpot =
-    filteredSpots.find((spot) => spot.id === visibleSelectedSpotId) ?? null;
+    building?.matches[0] ?? filteredSpots.find((spot) => spot.id === visibleSelectedSpotId) ?? null;
   const selectedCondition = selectedSpot
     ? conditionsById.get(selectedSpot.id)
     : undefined;
@@ -111,6 +123,7 @@ export function StudyExplorerMobile() {
   };
 
   const handleShowOnMap = (spotId: string) => {
+    setBuildingId(null);
     setDetailSpotId(null);
     setSelectedSpotId(spotId);
     setViewMode("map");
@@ -131,19 +144,25 @@ export function StudyExplorerMobile() {
 
       {viewMode === "map" ? (
         <CampusMapView
-          spots={filteredSpots}
-          selectedSpotId={visibleSelectedSpotId}
+          groups={groups}
+          selectedGroupId={selectedSpot ? groupId(selectedSpot) : null}
           sheetVisibleHeight={sheetVisibleHeight}
-          onSelectSpot={setSelectedSpotId}
+          onSelectGroup={selectGroup}
         />
       ) : (
         <SpotListView
+          groups={groups}
+          onOpenGroup={(group) => {
+            selectGroup(group);
+            setViewMode("map");
+          }}
           spots={filteredSpots}
           selectedSpotId={visibleSelectedSpotId}
           conditionsById={conditionsById}
           schedulesById={schedulesById}
           includeUnknown={filters.includeUnknown}
           onSelectAndOpenDetails={(spotId) => {
+            setBuildingId(null);
             setSelectedSpotId(spotId);
             setDetailSpotId(spotId);
           }}
@@ -157,12 +176,15 @@ export function StudyExplorerMobile() {
 
       {viewMode === "map" && (
         <SpotBottomSheet
+          building={building}
+          schedules={schedulesById}
+          onOpenSpot={setDetailSpotId}
           spot={selectedSpot}
           condition={selectedCondition}
           schedule={selectedSchedule}
           sheetVisibleHeight={sheetVisibleHeight}
           onAddObservation={handleAddObservation}
-          onClose={() => setSelectedSpotId(null)}
+          onClose={() => selectGroup(null)}
         />
       )}
 

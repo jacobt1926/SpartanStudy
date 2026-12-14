@@ -122,8 +122,13 @@ export type SpotAccessibility = {
   details: string;
 };
 
+export type SpotPhotoSource = string | number;
+
 export type SpotPhoto = {
+  /** Remote image URL (https://...) or data/file URI. */
   url?: string;
+  /** Local bundled asset module ID (`require(...)`) or named asset key. */
+  asset?: SpotPhotoSource;
   alt: string;
   caption: string;
   status: "verified" | "placeholder";

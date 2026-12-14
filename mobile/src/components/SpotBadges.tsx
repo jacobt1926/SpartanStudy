@@ -1,25 +1,93 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { NOISE_LABELS, PRIVACY_LABELS } from "@/lib/spots/constants";
 import type {
   CurrentConditionSummary,
+  NoiseLevel,
+  PrivacyLevel,
   ScheduleEvaluation,
   StudySpot,
 } from "@/lib/spots/types";
-import { COLORS, RADII } from "../theme";
+import { COLORS, RADII, TYPE } from "../theme";
 
-export function ScheduleBadge({ schedule }: { schedule: ScheduleEvaluation }) {
+type IoniconName = React.ComponentProps<typeof Ionicons>["name"];
+
+export function getNoiseIconName(noise: NoiseLevel): IoniconName {
+  switch (noise) {
+    case "silent":
+      return "volume-mute-outline";
+    case "quiet":
+      return "volume-low-outline";
+    case "conversational":
+      return "chatbubbles-outline";
+    case "loud":
+      return "megaphone-outline";
+    default:
+      return "help-circle-outline";
+  }
+}
+
+export function getPrivacyIconName(privacy: PrivacyLevel): IoniconName {
+  switch (privacy) {
+    case "private":
+      return "lock-closed-outline";
+    case "semi_private":
+      return "shield-checkmark-outline";
+    case "shared":
+      return "people-outline";
+    case "open":
+      return "globe-outline";
+    default:
+      return "help-circle-outline";
+  }
+}
+
+export function ScheduleBadge({
+  schedule,
+  increaseContrast = false,
+}: {
+  schedule: ScheduleEvaluation;
+  increaseContrast?: boolean;
+}) {
   const palette =
     schedule.status === "open"
-      ? { bg: COLORS.accentTint, dot: COLORS.accent, text: "#70F091" }
+      ? {
+          bg: COLORS.accentTint,
+          border: "rgba(48, 209, 88, 0.34)",
+          text: COLORS.statusOpenText,
+          icon: "checkmark-circle" as IoniconName,
+        }
       : schedule.status === "closed"
-        ? { bg: COLORS.redTint, dot: COLORS.red, text: "#FF8982" }
-        : { bg: COLORS.neutralChip, dot: COLORS.textMuted, text: COLORS.textSecondary };
+        ? {
+            bg: COLORS.redTint,
+            border: "rgba(255, 69, 58, 0.34)",
+            text: COLORS.statusClosedText,
+            icon: "close-circle" as IoniconName,
+          }
+        : {
+            bg: COLORS.neutralChip,
+            border: COLORS.separator,
+            text: COLORS.textSecondary,
+            icon: "help-circle-outline" as IoniconName,
+          };
 
   return (
-    <View style={[styles.badge, { backgroundColor: palette.bg }]}>
-      <View style={[styles.dot, { backgroundColor: palette.dot }]} />
-      <Text style={[styles.badgeText, { color: palette.text }]} numberOfLines={1}>
+    <View
+      accessible
+      accessibilityRole="text"
+      accessibilityLabel={schedule.label}
+      style={[
+        styles.badge,
+        {
+          backgroundColor: palette.bg,
+          borderColor: increaseContrast ? palette.text : palette.border,
+          borderWidth: increaseContrast ? 1 : StyleSheet.hairlineWidth,
+        },
+      ]}
+    >
+      <Ionicons name={palette.icon} size={14} color={palette.text} />
+      <Text style={[styles.badgeText, { color: palette.text }]}>
         {schedule.label}
       </Text>
     </View>
@@ -34,13 +102,22 @@ export function VerificationBadge({ spot }: { spot: StudySpot }) {
         styles.badge,
         {
           backgroundColor: isVerified ? COLORS.blueTint : COLORS.neutralChip,
+          borderColor: isVerified
+            ? "rgba(10, 132, 255, 0.34)"
+            : COLORS.separator,
+          borderWidth: StyleSheet.hairlineWidth,
         },
       ]}
     >
+      <Ionicons
+        name={isVerified ? "shield-checkmark" : "flask-outline"}
+        size={13}
+        color={isVerified ? COLORS.statusBlueText : COLORS.textSecondary}
+      />
       <Text
         style={[
           styles.badgeText,
-          { color: isVerified ? "#6BB4FF" : COLORS.textSecondary },
+          { color: isVerified ? COLORS.statusBlueText : COLORS.textSecondary },
         ]}
       >
         {isVerified ? "Verified" : "Sample"}
@@ -82,19 +159,36 @@ export function ConditionNotice({
   );
 }
 
-export function SpotAttributeChips({ spot }: { spot: StudySpot }) {
-  const chips = [
-    NOISE_LABELS[spot.typicalNoise],
-    PRIVACY_LABELS[spot.privacy],
+export function SpotAttributeChips({
+  spot,
+  increaseContrast = false,
+}: {
+  spot: StudySpot;
+  increaseContrast?: boolean;
+}) {
+  const chips: { label: string; icon: IoniconName }[] = [
+    {
+      label: NOISE_LABELS[spot.typicalNoise],
+      icon: getNoiseIconName(spot.typicalNoise),
+    },
+    {
+      label: PRIVACY_LABELS[spot.privacy],
+      icon: getPrivacyIconName(spot.privacy),
+    },
   ];
 
   return (
     <View style={styles.chipsRow}>
-      {chips.map((label) => (
-        <View key={label} style={styles.chip}>
-          <Text style={styles.chipText} numberOfLines={1}>
-            {label}
-          </Text>
+      {chips.map(({ label, icon }) => (
+        <View
+          key={label}
+          style={[
+            styles.chip,
+            increaseContrast && styles.chipHighContrast,
+          ]}
+        >
+          <Ionicons name={icon} size={14} color={COLORS.textSecondary} />
+          <Text style={styles.chipText}>{label}</Text>
         </View>
       ))}
     </View>
@@ -105,9 +199,9 @@ const styles = StyleSheet.create({
   badge: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: RADII.pill,
   },
   dot: {
@@ -116,9 +210,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   badgeText: {
-    fontSize: 12,
-    fontWeight: "600",
-    letterSpacing: -0.1,
+    ...TYPE.footnoteEmphasized,
   },
   conditionRow: {
     flexDirection: "row",
@@ -131,12 +223,11 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   conditionStatus: {
-    fontSize: 13,
-    fontWeight: "500",
+    ...TYPE.footnoteEmphasized,
     color: COLORS.textPrimary,
   },
   conditionDetail: {
-    fontSize: 12,
+    ...TYPE.caption1,
     color: COLORS.textMuted,
   },
   chipsRow: {
@@ -146,15 +237,20 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
     backgroundColor: COLORS.neutralChip,
     borderRadius: RADII.pill,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.borderSubtle,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  chipHighContrast: {
+    borderWidth: 1,
+    borderColor: COLORS.separatorHighContrast,
   },
   chipText: {
-    fontSize: 12,
+    ...TYPE.footnote,
     fontWeight: "500",
     color: COLORS.textSecondary,
   },

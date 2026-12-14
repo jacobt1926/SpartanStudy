@@ -1,5 +1,11 @@
 import React, { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -18,69 +24,196 @@ import type {
   StudySpot,
   TriState,
 } from "@/lib/spots/types";
-import { COLORS, RADII } from "../theme";
+import { useAccessibilityPreferences } from "../hooks/useAccessibilityPreferences";
+import { COLORS, RADII, SPACING, TYPE } from "../theme";
 import {
   formatCapacity,
   getAccessibilitySummaryText,
   openDirectionsToSpot,
 } from "../utils/spotFormatting";
+import { getNoiseIconName, getPrivacyIconName } from "./SpotBadges";
+import { SpotPhotoGallery } from "./SpotPhotoGallery";
 
-function TriStateTile({ label, value }: { label: string; value: TriState }) {
-  const color =
-    value === "yes"
-      ? COLORS.accent
-      : value === "no"
-        ? COLORS.red
-        : COLORS.textSecondary;
+type IoniconName = React.ComponentProps<typeof Ionicons>["name"];
+
+function getTriStateVisual(
+  value: TriState,
+  variant: "feature" | "requirement" = "feature",
+): { color: string; icon: IoniconName; bg: string } {
+  if (variant === "requirement") {
+    if (value === "yes") {
+      return {
+        color: COLORS.textPrimary,
+        icon: "swap-vertical-outline",
+        bg: COLORS.neutralChip,
+      };
+    }
+    if (value === "no") {
+      return {
+        color: COLORS.brandGlow,
+        icon: "checkmark-circle",
+        bg: COLORS.accentTint,
+      };
+    }
+    return {
+      color: COLORS.textMuted,
+      icon: "help-circle-outline",
+      bg: COLORS.neutralChip,
+    };
+  }
+
+  if (value === "yes") {
+    return {
+      color: COLORS.brandGlow,
+      icon: "checkmark-circle",
+      bg: COLORS.accentTint,
+    };
+  }
+  if (value === "no") {
+    return {
+      color: COLORS.statusClosedText,
+      icon: "close-circle",
+      bg: COLORS.redTint,
+    };
+  }
+  return {
+    color: COLORS.textMuted,
+    icon: "help-circle-outline",
+    bg: COLORS.neutralChip,
+  };
+}
+
+function AccessibilityRow({
+  label,
+  value,
+  variant = "feature",
+  stackLayout,
+  showDivider,
+  separatorColor,
+}: {
+  label: string;
+  value: TriState;
+  variant?: "feature" | "requirement";
+  stackLayout: boolean;
+  showDivider: boolean;
+  separatorColor: string;
+}) {
+  const visual = getTriStateVisual(value, variant);
+  const textValue = TRI_STATE_LABELS[value];
 
   return (
-    <View style={styles.detailTile}>
-      <Text style={styles.detailTileLabel}>{label}</Text>
-      <Text style={[styles.detailTileValue, { color }]}>
-        {TRI_STATE_LABELS[value]}
+    <View
+      accessible
+      accessibilityRole="text"
+      accessibilityLabel={`${label}: ${textValue}`}
+      style={[
+        styles.listRow,
+        stackLayout && styles.listRowStacked,
+        showDivider && {
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: separatorColor,
+        },
+      ]}
+    >
+      <Text style={styles.listRowLabel}>{label}</Text>
+      <View style={[styles.triBadge, { backgroundColor: visual.bg }]}>
+        <Ionicons name={visual.icon} size={14} color={visual.color} />
+        <Text style={[styles.triBadgeText, { color: visual.color }]}>
+          {textValue}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+function SpaceDetailRow({
+  label,
+  value,
+  stackLayout,
+  showDivider,
+  separatorColor,
+}: {
+  label: string;
+  value: string;
+  stackLayout: boolean;
+  showDivider: boolean;
+  separatorColor: string;
+}) {
+  return (
+    <View
+      style={[
+        styles.listRow,
+        stackLayout && styles.listRowStacked,
+        showDivider && {
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: separatorColor,
+        },
+      ]}
+    >
+      <Text style={styles.kvLabel}>{label}</Text>
+      <Text style={[styles.kvValue, stackLayout && styles.kvValueStacked]}>
+        {value}
       </Text>
     </View>
   );
 }
 
-function Accordion({
+function DisclosureSection({
   title,
   hint,
-  rightBadge,
+  icon,
+  increaseContrast,
   children,
 }: {
   title: string;
   hint?: string;
-  rightBadge?: React.ReactNode;
+  icon: IoniconName;
+  increaseContrast: boolean;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const borderColor = increaseContrast
+    ? COLORS.separatorHighContrast
+    : COLORS.separator;
 
   return (
-    <View style={styles.accordion}>
+    <View style={[styles.disclosureSection, { borderTopColor: borderColor }]}>
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
+        accessibilityLabel={hint ? `${title}, ${hint}` : title}
         onPress={() => {
           Haptics.selectionAsync().catch(() => {});
           setOpen((prev) => !prev);
         }}
-        style={styles.accordionHeader}
+        style={({ pressed }) => [
+          styles.disclosureHeader,
+          pressed && styles.disclosureHeaderPressed,
+        ]}
       >
-        <View style={styles.accordionTitleCol}>
-          <Text style={styles.accordionTitle}>{title}</Text>
-          {hint ? <Text style={styles.accordionHint}>{hint}</Text> : null}
+        <View style={styles.disclosureIconWrap}>
+          <Ionicons name={icon} size={18} color={COLORS.textSecondary} />
         </View>
-        <View style={styles.accordionRight}>
-          {rightBadge}
-          <Ionicons
-            name={open ? "chevron-up" : "chevron-down"}
-            size={18}
-            color={COLORS.textMuted}
-          />
+        <View style={styles.disclosureTitleCol}>
+          <Text style={styles.disclosureTitle}>{title}</Text>
+          {hint ? <Text style={styles.disclosureHint}>{hint}</Text> : null}
         </View>
+        <Ionicons
+          name={open ? "chevron-up" : "chevron-down"}
+          size={18}
+          color={COLORS.textMuted}
+        />
       </Pressable>
-      {open && <View style={styles.accordionBody}>{children}</View>}
+      {open && (
+        <View
+          style={[
+            styles.disclosureBody,
+            { borderTopColor: borderColor },
+          ]}
+        >
+          {children}
+        </View>
+      )}
     </View>
   );
 }
@@ -98,312 +231,575 @@ export function SpotDetailsContent({
   onShowOnMap?: () => void;
   onAddObservation?: (event: ObservationEvent) => void;
 }) {
+  const { width, fontScale } = useWindowDimensions();
+  const { increaseContrast } = useAccessibilityPreferences();
+
+  const stackColumns = fontScale >= 1.35 || width < 340;
+  const separatorColor = increaseContrast
+    ? COLORS.separatorHighContrast
+    : COLORS.separator;
   const isPublicAccess =
     spot.access.length === 1 && spot.access[0] === "public";
+  const accessSummary = spot.access.map((item) => ACCESS_LABELS[item]).join(", ");
+  const steps = [
+    { title: "Entrance", text: spot.entranceNote },
+    { title: spot.floorLabel, text: spot.indoorDirections },
+    { title: "Look for", text: spot.roomOrArea },
+  ];
 
   return (
     <View style={styles.root}>
-      <Text style={styles.description}>{spot.description}</Text>
+      {/* Primary actions — pill buttons directly on the sheet surface */}
+      <View
+        style={[
+          styles.actionRow,
+          stackColumns && styles.actionRowStacked,
+        ]}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Get directions to ${spot.name} in Maps`}
+          onPress={() => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
+              () => {},
+            );
+            openDirectionsToSpot(spot);
+          }}
+          style={({ pressed }) => [
+            styles.primaryBtn,
+            stackColumns && styles.btnFullWidth,
+            pressed && styles.primaryBtnPressed,
+          ]}
+        >
+          <Ionicons
+            name="walk-outline"
+            size={18}
+            color={COLORS.brandInkOnAccent}
+          />
+          <Text style={styles.primaryBtnText}>Directions in Maps</Text>
+        </Pressable>
 
-      {/* Quick-glance tiles */}
-      <View style={styles.glanceGrid}>
-        <View style={styles.glanceTile}>
-          <Text style={styles.glanceLabel}>NOISE</Text>
-          <Text style={styles.glanceValue}>
-            {NOISE_LABELS[spot.typicalNoise]}
-          </Text>
-          <Text style={styles.glanceSub}>Typical level</Text>
-        </View>
-
-        <View style={styles.glanceTile}>
-          <Text style={styles.glanceLabel}>PRIVACY</Text>
-          <Text style={styles.glanceValue}>{PRIVACY_LABELS[spot.privacy]}</Text>
-          <Text style={styles.glanceSub}>
-            {GROUP_LABELS[spot.groupSuitability]}
-          </Text>
-        </View>
-      </View>
-
-      <View style={styles.factsBox}>
-        <View style={styles.factRow}>
-          <Text style={styles.factLabel}>Hours</Text>
-          <Text style={styles.factText}>
-            <Text style={styles.factBold}>{schedule.label}</Text> ·{" "}
-            {schedule.detail}
-          </Text>
-        </View>
-
-        <View style={styles.factRow}>
-          <Text style={styles.factLabel}>Getting there</Text>
-          <Text style={styles.factText}>
-            {spot.entranceNote} {spot.indoorDirections}
-          </Text>
-        </View>
-
-        {!isPublicAccess && (
-          <View style={styles.factRow}>
-            <Text style={styles.factLabel}>Access</Text>
-            <Text style={styles.factText}>
-              {spot.access.map((item) => ACCESS_LABELS[item]).join(", ")} —{" "}
-              {spot.accessDetails}
-            </Text>
-          </View>
-        )}
-
-        <View style={styles.actionRow}>
+        {showOnMapButton && onShowOnMap && (
           <Pressable
             accessibilityRole="button"
-            onPress={() => openDirectionsToSpot(spot)}
-            style={styles.actionSecondaryBtn}
+            accessibilityLabel={`Show ${spot.name} on map`}
+            onPress={() => {
+              Haptics.selectionAsync().catch(() => {});
+              onShowOnMap();
+            }}
+            style={({ pressed }) => [
+              styles.secondaryBtn,
+              stackColumns && styles.btnFullWidth,
+              increaseContrast && styles.secondaryBtnHighContrast,
+              pressed && styles.secondaryBtnPressed,
+            ]}
           >
-            <Ionicons name="walk-outline" size={16} color={COLORS.textPrimary} />
-            <Text style={styles.actionSecondaryText}>Directions in Maps</Text>
+            <Ionicons name="map-outline" size={18} color={COLORS.brandGlow} />
+            <Text style={styles.secondaryBtnText}>Show on Map</Text>
           </Pressable>
-
-          {showOnMapButton && onShowOnMap && (
-            <Pressable
-              accessibilityRole="button"
-              onPress={onShowOnMap}
-              style={styles.actionSecondaryBtn}
-            >
-              <Ionicons name="map-outline" size={16} color={COLORS.accent} />
-              <Text style={[styles.actionSecondaryText, { color: COLORS.accent }]}>
-                Show on map
-              </Text>
-            </Pressable>
-          )}
-        </View>
+        )}
       </View>
 
-      <Accordion
-        title="Space, hours & amenities"
-        hint={SPOT_TYPE_LABELS[spot.spotType]}
-      >
-        <View style={styles.detailGrid}>
-          <View style={styles.detailTile}>
-            <Text style={styles.detailTileLabel}>Area / room</Text>
-            <Text style={styles.detailTileValue}>{spot.roomOrArea}</Text>
-          </View>
-          <View style={styles.detailTile}>
-            <Text style={styles.detailTileLabel}>Quiet policy</Text>
-            <Text style={styles.detailTileValue}>
+      {/* Photos — single image or horizontal gallery with placeholder fallback */}
+      <SpotPhotoGallery spot={spot} />
+
+      {spot.spotType !== "outdoor" && (
+        <View style={styles.section}>
+          <Text accessibilityRole="header" style={styles.sectionHeading}>How to find it</Text>
+          <Text style={styles.description}>{spot.buildingName}</Text>
+          {spot.verificationStatus !== "verified" && (
+            <Text style={styles.routeWarning}>Unverified directions · Check signs on site.</Text>
+          )}
+          {steps.map((step, index) => (
+            <View key={index} accessible style={styles.routeStep}>
+              <View style={styles.stepNumber}>
+                <Text style={styles.stepLabel}>{index + 1}</Text>
+              </View>
+              <View style={styles.stepBody}>
+                <Text style={styles.stepLabel}>{step.title}</Text>
+                <Text selectable style={styles.description}>{step.text}</Text>
+              </View>
+            </View>
+          ))}
+        </View>
+      )}
+
+      {/* About — open editorial text on the sheet */}
+      <View style={styles.section}>
+        <Text style={styles.sectionHeading}>About</Text>
+        <Text style={styles.description}>{spot.description}</Text>
+      </View>
+
+      {/* Environment — unboxed rows matching Apple Maps' Ratings rhythm */}
+      <View style={styles.section}>
+        <Text style={styles.sectionHeading}>Environment</Text>
+
+        <View
+          style={[
+            styles.metricRow,
+            stackColumns && styles.metricRowStacked,
+            {
+              borderBottomWidth: StyleSheet.hairlineWidth,
+              borderBottomColor: separatorColor,
+            },
+          ]}
+        >
+          <View style={styles.metricLabelCol}>
+            <Text style={styles.metricLabel}>Typical noise</Text>
+            <Text style={styles.metricSub}>
               {POSTED_QUIET_RULE_LABELS[spot.postedQuietRule]}
             </Text>
           </View>
-          <View style={styles.detailTile}>
-            <Text style={styles.detailTileLabel}>Access</Text>
-            <Text style={styles.detailTileValue}>
-              {spot.access.map((item) => ACCESS_LABELS[item]).join(", ")}
+          <View style={styles.metricValueWrap}>
+            <Ionicons
+              name={getNoiseIconName(spot.typicalNoise)}
+              size={18}
+              color={COLORS.brandGlow}
+            />
+            <Text style={styles.metricValue}>
+              {NOISE_LABELS[spot.typicalNoise]}
             </Text>
           </View>
-          <View style={styles.detailTile}>
-            <Text style={styles.detailTileLabel}>Capacity</Text>
-            <Text style={styles.detailTileValue}>{formatCapacity(spot)}</Text>
+        </View>
+
+        <View
+          style={[
+            styles.metricRow,
+            stackColumns && styles.metricRowStacked,
+          ]}
+        >
+          <View style={styles.metricLabelCol}>
+            <Text style={styles.metricLabel}>Privacy</Text>
+            <Text style={styles.metricSub}>
+              {GROUP_LABELS[spot.groupSuitability]}
+            </Text>
+          </View>
+          <View style={styles.metricValueWrap}>
+            <Ionicons
+              name={getPrivacyIconName(spot.privacy)}
+              size={18}
+              color={COLORS.brandGlow}
+            />
+            <Text style={styles.metricValue}>
+              {PRIVACY_LABELS[spot.privacy]}
+            </Text>
           </View>
         </View>
-        <Text style={styles.noteText}>
-          <Text style={styles.factBold}>
-            Weekly hours ({spot.hours.timezone}):{" "}
-          </Text>
-          {spot.hours.displaySummary}
-        </Text>
-        <Text style={styles.noteText}>{spot.accessDetails}</Text>
-        {spot.amenitiesNote && (
-          <Text style={styles.noteText}>{spot.amenitiesNote}</Text>
-        )}
-        <Text style={styles.noteText}>{spot.capacity.boundaryNote}</Text>
-      </Accordion>
+      </View>
 
-      <Accordion
-        title="Accessibility features"
-        hint={getAccessibilitySummaryText(spot)}
-      >
-        <View style={styles.detailGrid}>
-          <TriStateTile
-            label="Step-free entrance"
-            value={spot.accessibility.stepFreeEntrance}
-          />
-          <TriStateTile
-            label="Step-free route"
-            value={spot.accessibility.stepFreeRoute}
-          />
-          <TriStateTile
-            label="Elevator needed"
-            value={spot.accessibility.elevatorNeeded}
-          />
-          <TriStateTile
-            label="Elevator available"
-            value={spot.accessibility.elevatorAvailable}
-          />
-          <TriStateTile
-            label="Accessible seating"
-            value={spot.accessibility.accessibleSeating}
-          />
-          <TriStateTile
-            label="Accessible restroom"
-            value={spot.accessibility.accessibleRestroomNearby}
-          />
+      {/* Details — open go/no-go facts directly on the sheet with inset hairlines */}
+      <View style={styles.section}>
+        <Text style={styles.sectionHeading}>Details</Text>
+
+        <View style={styles.factItem}>
+          <View style={styles.factIconCol}>
+            <Ionicons name="time-outline" size={18} color={COLORS.textSecondary} />
+          </View>
+          <View style={styles.factContent}>
+            <Text style={styles.factTitle}>Hours</Text>
+            <Text style={styles.factBody}>
+              <Text style={styles.factBodyStrong}>{schedule.label}</Text>
+              {" · "}
+              {schedule.detail}
+            </Text>
+          </View>
         </View>
-        <Text style={styles.noteText}>{spot.accessibility.details}</Text>
-        {spot.accessibility.sensoryNotes && (
-          <Text style={styles.noteText}>
-            Sensory notes: {spot.accessibility.sensoryNotes}
-          </Text>
+
+        {!isPublicAccess && (
+          <>
+            <View
+              style={[styles.insetDivider, { backgroundColor: separatorColor }]}
+            />
+            <View style={styles.factItem}>
+              <View style={styles.factIconCol}>
+                <Ionicons
+                  name="lock-closed-outline"
+                  size={18}
+                  color={COLORS.textSecondary}
+                />
+              </View>
+              <View style={styles.factContent}>
+                <Text style={styles.factTitle}>Access</Text>
+                <Text style={styles.factBody}>
+                  {accessSummary} — {spot.accessDetails}
+                </Text>
+              </View>
+            </View>
+          </>
         )}
-      </Accordion>
+      </View>
+
+      <View style={styles.disclosuresGroup}>
+        <DisclosureSection
+          title="Space, hours & amenities"
+          hint={SPOT_TYPE_LABELS[spot.spotType]}
+          icon="layers-outline"
+          increaseContrast={increaseContrast}
+        >
+          <View style={styles.disclosureGroupRows}>
+            <SpaceDetailRow
+              label="Area / room"
+              value={spot.roomOrArea}
+              stackLayout={stackColumns}
+              showDivider
+              separatorColor={separatorColor}
+            />
+            <SpaceDetailRow
+              label="Quiet policy"
+              value={POSTED_QUIET_RULE_LABELS[spot.postedQuietRule]}
+              stackLayout={stackColumns}
+              showDivider
+              separatorColor={separatorColor}
+            />
+            <SpaceDetailRow
+              label="Access"
+              value={accessSummary}
+              stackLayout={stackColumns}
+              showDivider
+              separatorColor={separatorColor}
+            />
+            <SpaceDetailRow
+              label="Capacity"
+              value={formatCapacity(spot)}
+              stackLayout={stackColumns}
+              showDivider={false}
+              separatorColor={separatorColor}
+            />
+          </View>
+
+          <View style={[styles.notesSection, { borderTopColor: separatorColor }]}>
+            <Text style={styles.noteText} selectable>
+              <Text style={styles.noteLabel}>
+                Weekly hours ({spot.hours.timezone}):{" "}
+              </Text>
+              {spot.hours.displaySummary}
+            </Text>
+            <Text style={styles.noteText}>{spot.accessDetails}</Text>
+            {spot.amenitiesNote ? (
+              <Text style={styles.noteText}>{spot.amenitiesNote}</Text>
+            ) : null}
+            <Text style={styles.noteText}>{spot.capacity.boundaryNote}</Text>
+          </View>
+        </DisclosureSection>
+
+        <DisclosureSection
+          title="Accessibility features"
+          hint={getAccessibilitySummaryText(spot)}
+          icon="accessibility-outline"
+          increaseContrast={increaseContrast}
+        >
+          <View style={styles.disclosureGroupRows}>
+            <AccessibilityRow
+              label="Step-free entrance"
+              value={spot.accessibility.stepFreeEntrance}
+              stackLayout={stackColumns}
+              showDivider
+              separatorColor={separatorColor}
+            />
+            <AccessibilityRow
+              label="Step-free route"
+              value={spot.accessibility.stepFreeRoute}
+              stackLayout={stackColumns}
+              showDivider
+              separatorColor={separatorColor}
+            />
+            <AccessibilityRow
+              label="Elevator needed"
+              value={spot.accessibility.elevatorNeeded}
+              variant="requirement"
+              stackLayout={stackColumns}
+              showDivider
+              separatorColor={separatorColor}
+            />
+            <AccessibilityRow
+              label="Elevator available"
+              value={spot.accessibility.elevatorAvailable}
+              stackLayout={stackColumns}
+              showDivider
+              separatorColor={separatorColor}
+            />
+            <AccessibilityRow
+              label="Accessible seating"
+              value={spot.accessibility.accessibleSeating}
+              stackLayout={stackColumns}
+              showDivider
+              separatorColor={separatorColor}
+            />
+            <AccessibilityRow
+              label="Accessible restroom"
+              value={spot.accessibility.accessibleRestroomNearby}
+              stackLayout={stackColumns}
+              showDivider={false}
+              separatorColor={separatorColor}
+            />
+          </View>
+
+          <View style={[styles.notesSection, { borderTopColor: separatorColor }]}>
+            <Text style={styles.noteText}>{spot.accessibility.details}</Text>
+            {spot.accessibility.sensoryNotes ? (
+              <Text style={styles.noteText}>
+                <Text style={styles.noteLabel}>Sensory notes: </Text>
+                {spot.accessibility.sensoryNotes}
+              </Text>
+            ) : null}
+          </View>
+        </DisclosureSection>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: {
-    gap: 14,
+    gap: SPACING.xl,
   },
-  glanceGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
+  section: {
+    gap: SPACING.xs,
   },
-  glanceTile: {
-    width: "48.6%",
-    backgroundColor: COLORS.surfaceElevated,
-    borderRadius: RADII.md,
-    padding: 12,
-    gap: 3,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.borderSubtle,
-  },
-  glanceLabel: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: COLORS.textMuted,
-    letterSpacing: 0.4,
-  },
-  glanceValue: {
-    fontSize: 16,
-    fontWeight: "700",
+  sectionHeading: {
+    ...TYPE.title3,
     color: COLORS.textPrimary,
-  },
-  glanceSub: {
-    fontSize: 12,
-    color: COLORS.textSecondary,
+    marginBottom: 4,
   },
   description: {
-    fontSize: 15,
+    ...TYPE.callout,
     lineHeight: 22,
     color: COLORS.textPrimary,
   },
-  factsBox: {
-    backgroundColor: COLORS.surfaceElevated,
-    borderRadius: RADII.md,
-    padding: 14,
-    gap: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.borderSubtle,
+  routeWarning: { ...TYPE.subhead, color: COLORS.statusAmberText },
+  routeStep: { flexDirection: "row", gap: SPACING.md, paddingTop: SPACING.md },
+  stepNumber: {
+    minWidth: 30,
+    minHeight: 30,
+    alignSelf: "flex-start",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: COLORS.accentTint,
+    borderRadius: 16,
   },
-  factRow: {
-    gap: 3,
-  },
-  factLabel: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: COLORS.textMuted,
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
-  },
-  factText: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: COLORS.textPrimary,
-  },
-  factBold: {
-    fontWeight: "700",
-    color: COLORS.white,
-  },
+  stepBody: { flex: 1, gap: SPACING.xs },
+  stepLabel: { ...TYPE.callout, fontWeight: "600", color: COLORS.brandGlow },
   actionRow: {
     flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    paddingTop: 4,
+    alignItems: "stretch",
+    gap: SPACING.sm,
   },
-  actionSecondaryBtn: {
+  actionRowStacked: {
+    flexDirection: "column",
+  },
+  primaryBtn: {
+    flex: 1,
+    minHeight: 46,
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    backgroundColor: "rgba(255, 255, 255, 0.08)",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    justifyContent: "center",
+    gap: SPACING.sm,
+    backgroundColor: COLORS.accent,
     borderRadius: RADII.pill,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
   },
-  actionSecondaryText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: COLORS.textPrimary,
+  primaryBtnPressed: {
+    backgroundColor: COLORS.accentPressed,
+    transform: [{ scale: 0.985 }],
   },
-  accordion: {
-    backgroundColor: COLORS.surfaceElevated,
-    borderRadius: RADII.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.borderSubtle,
-    overflow: "hidden",
+  primaryBtnText: {
+    ...TYPE.subheadEmphasized,
+    fontWeight: "700",
+    color: COLORS.brandInkOnAccent,
   },
-  accordionHeader: {
+  secondaryBtn: {
+    flex: 1,
+    minHeight: 46,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: SPACING.sm,
+    backgroundColor: COLORS.surfaceControl,
+    borderRadius: RADII.pill,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
+  },
+  secondaryBtnHighContrast: {
+    borderWidth: 1,
+    borderColor: COLORS.separatorHighContrast,
+  },
+  secondaryBtnPressed: {
+    backgroundColor: COLORS.surfaceControlPressed,
+    transform: [{ scale: 0.985 }],
+  },
+  secondaryBtnText: {
+    ...TYPE.subheadEmphasized,
+    color: COLORS.brandGlow,
+  },
+  btnFullWidth: {
+    flex: 0,
+    width: "100%",
+  },
+  metricRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    padding: 14,
-    gap: 10,
+    paddingVertical: 11,
+    gap: SPACING.md,
   },
-  accordionTitleCol: {
+  metricRowStacked: {
+    flexDirection: "column",
+    alignItems: "flex-start",
+    gap: 4,
+  },
+  metricLabelCol: {
     flex: 1,
     gap: 2,
   },
-  accordionTitle: {
-    fontSize: 15,
-    fontWeight: "600",
+  metricLabel: {
+    ...TYPE.calloutEmphasized,
     color: COLORS.textPrimary,
   },
-  accordionHint: {
-    fontSize: 12,
+  metricSub: {
+    ...TYPE.footnote,
     color: COLORS.textMuted,
   },
-  accordionRight: {
+  metricValueWrap: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 6,
   },
-  accordionBody: {
-    paddingHorizontal: 14,
-    paddingBottom: 14,
-    gap: 10,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: COLORS.borderSubtle,
-    paddingTop: 12,
+  metricValue: {
+    ...TYPE.headline,
+    color: COLORS.textPrimary,
   },
-  detailGrid: {
+  factItem: {
     flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
+    alignItems: "flex-start",
+    paddingVertical: 11,
+    gap: SPACING.md,
   },
-  detailTile: {
-    width: "48.5%",
-    backgroundColor: COLORS.surfaceGrouped,
-    borderRadius: RADII.sm,
-    padding: 10,
+  insetDivider: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: 32,
+  },
+  factIconCol: {
+    width: 20,
+    alignItems: "center",
+    paddingTop: 2,
+  },
+  factContent: {
+    flex: 1,
     gap: 2,
   },
-  detailTileLabel: {
-    fontSize: 11,
-    color: COLORS.textMuted,
+  factTitle: {
+    ...TYPE.footnoteEmphasized,
+    color: COLORS.textSecondary,
   },
-  detailTileValue: {
-    fontSize: 13,
+  factBody: {
+    ...TYPE.subhead,
+    lineHeight: 21,
+    color: COLORS.textPrimary,
+  },
+  factBodyStrong: {
     fontWeight: "600",
     color: COLORS.textPrimary,
   },
+  disclosuresGroup: {
+    gap: 0,
+  },
+  disclosureSection: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  disclosureHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 56,
+    paddingVertical: 13,
+    gap: SPACING.md,
+  },
+  disclosureHeaderPressed: {
+    backgroundColor: COLORS.surfaceControl,
+    marginHorizontal: -8,
+    paddingHorizontal: 8,
+    borderRadius: RADII.md,
+  },
+  disclosureIconWrap: {
+    width: 20,
+    alignItems: "center",
+  },
+  disclosureTitleCol: {
+    flex: 1,
+    gap: 2,
+  },
+  disclosureTitle: {
+    ...TYPE.calloutEmphasized,
+    color: COLORS.textPrimary,
+  },
+  disclosureHint: {
+    ...TYPE.footnote,
+    color: COLORS.textMuted,
+  },
+  disclosureBody: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingBottom: SPACING.sm,
+  },
+  disclosureGroupRows: {
+    paddingLeft: 32,
+  },
+  listRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 11,
+    gap: SPACING.md,
+    minHeight: 44,
+  },
+  listRowStacked: {
+    flexDirection: "column",
+    alignItems: "flex-start",
+    gap: 6,
+  },
+  listRowLabel: {
+    ...TYPE.subhead,
+    color: COLORS.textPrimary,
+    flexShrink: 1,
+  },
+  kvLabel: {
+    ...TYPE.subhead,
+    color: COLORS.textSecondary,
+    flexShrink: 0,
+  },
+  kvValue: {
+    ...TYPE.subheadEmphasized,
+    color: COLORS.textPrimary,
+    flex: 1,
+    textAlign: "right",
+  },
+  kvValueStacked: {
+    textAlign: "left",
+  },
+  triBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: RADII.pill,
+  },
+  triBadgeText: {
+    ...TYPE.footnoteEmphasized,
+  },
+  notesSection: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    marginLeft: 32,
+    paddingTop: 11,
+    paddingBottom: 6,
+    gap: SPACING.sm,
+  },
   noteText: {
-    fontSize: 13,
+    ...TYPE.footnote,
     lineHeight: 19,
     color: COLORS.textSecondary,
+  },
+  noteLabel: {
+    fontWeight: "600",
+    color: COLORS.textPrimary,
   },
 });
