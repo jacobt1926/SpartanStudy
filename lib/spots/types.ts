@@ -162,6 +162,7 @@ export type StudySpot = {
   maxGroupSize: number | null;
   access: AccessRestriction[];
   accessDetails: string;
+  bookingUrl: string | null;
   accessibility: SpotAccessibility;
   hours: SpotHours;
   photos: SpotPhoto[];
@@ -234,6 +235,8 @@ export type ScheduleEvaluation = {
 
 export type OccupancyFilter = "any" | "empty_or_low" | "up_to_moderate";
 
+export type HoursFilter = "all" | "open" | "closed";
+
 export type SpotFilters = {
   searchQuery: string;
   campusArea: CampusArea | "all";
@@ -242,7 +245,7 @@ export type SpotFilters = {
   privacy: PrivacyLevel | "all";
   groupSuitability: GroupSuitability | "all";
   occupancy: OccupancyFilter;
-  openNow: boolean;
+  hoursFilter: HoursFilter;
   stepFreeEntranceOnly: boolean;
   stepFreeRouteOnly: boolean;
   accessibleSeatingOnly: boolean;

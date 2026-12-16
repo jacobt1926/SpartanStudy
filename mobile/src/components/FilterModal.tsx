@@ -23,6 +23,7 @@ import {
 import type {
   CampusArea,
   GroupSuitability,
+  HoursFilter,
   NoiseLevel,
   PrivacyLevel,
   SpotFilters,
@@ -83,6 +84,12 @@ const SPOT_TYPE_OPTIONS: Option<SpotType | "all">[] = [
   { value: "cafe_area", label: SPOT_TYPE_LABELS.cafe_area },
   { value: "classroom", label: SPOT_TYPE_LABELS.classroom },
   { value: "outdoor", label: SPOT_TYPE_LABELS.outdoor },
+];
+
+const HOURS_OPTIONS: Option<HoursFilter>[] = [
+  { value: "all", label: "All" },
+  { value: "open", label: "Open now" },
+  { value: "closed", label: "Closed" },
 ];
 
 function FilterPillRow<T extends string>({
@@ -229,15 +236,16 @@ export function FilterModal({
             onSelect={(spotType) => onChange({ ...filters, spotType })}
           />
 
+          <FilterPillRow
+            label="Hours"
+            value={filters.hoursFilter}
+            options={HOURS_OPTIONS}
+            onSelect={(hoursFilter) => onChange({ ...filters, hoursFilter })}
+          />
+
           <View style={styles.group}>
-            <Text style={styles.groupLabel}>Hours & accessibility</Text>
+            <Text style={styles.groupLabel}>Accessibility</Text>
             <View style={styles.switchCard}>
-              <ToggleRow
-                label="Open now (confirmed schedule)"
-                value={filters.openNow}
-                onValueChange={(openNow) => onChange({ ...filters, openNow })}
-              />
-              <View style={styles.divider} />
               <ToggleRow
                 label="Step-free entrance"
                 value={filters.stepFreeEntranceOnly}

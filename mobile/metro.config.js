@@ -7,6 +7,7 @@ const sharedLibDir = path.join(workspaceRoot, "lib");
 const sharedDataDir = path.join(workspaceRoot, "data");
 
 const config = getDefaultConfig(projectRoot);
+config.resolver.assetExts.push("glb");
 
 // Watch only shared pure-TS directories so Metro never crawls the Next.js app or root node_modules.
 config.watchFolders = [

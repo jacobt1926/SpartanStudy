@@ -13,16 +13,21 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type {
   CurrentConditionSummary,
-  ScheduleEvaluation,
+  HoursFilter,
   StudySpot,
 } from "@/lib/spots/types";
 import { useAccessibilityPreferences } from "../hooks/useAccessibilityPreferences";
 import { COLORS, RADII, SPACING, TYPE } from "../theme";
-import { ScheduleBadge, SpotAttributeChips } from "./SpotBadges";
 import { SpotThumbnail } from "./SpotPhotoGallery";
 import type { SpotGroup } from "@/lib/spots/buildings";
 
 const BRAND_STACKED_LOGO = require("../../assets/brand/SpartanStudy-stacked-on-dark.png");
+
+const HOURS_FILTER_BLURB: Record<HoursFilter, string> = {
+  all: "Showing all",
+  open: "Showing open",
+  closed: "Showing closed",
+};
 
 type SpotListViewProps = {
   groups: SpotGroup[];
@@ -30,7 +35,7 @@ type SpotListViewProps = {
   spots: StudySpot[];
   selectedSpotId: string | null;
   conditionsById: Map<string, CurrentConditionSummary>;
-  schedulesById: Map<string, ScheduleEvaluation>;
+  hoursFilter: HoursFilter;
   includeUnknown: boolean;
   onSelectAndOpenDetails: (spotId: string) => void;
   onShowOnMap: (spotId: string) => void;
@@ -43,7 +48,7 @@ export function SpotListView({
   onOpenGroup,
   spots,
   selectedSpotId,
-  schedulesById,
+  hoursFilter,
   includeUnknown,
   onSelectAndOpenDetails,
   onShowOnMap,
@@ -55,6 +60,12 @@ export function SpotListView({
   const { width } = useWindowDimensions();
   const { increaseContrast } = useAccessibilityPreferences();
   const isRegularWidth = width >= 680;
+  const hoursBlurbColor =
+    hoursFilter === "open"
+      ? COLORS.statusOpenText
+      : hoursFilter === "closed"
+        ? COLORS.statusClosedText
+        : COLORS.textSecondary;
 
   if (spots.length === 0) {
     return (
@@ -119,7 +130,6 @@ export function SpotListView({
         { paddingBottom: Math.max(insets.bottom, 16) + 24 },
       ]}
       ListHeaderComponent={
-        <>
         <View style={styles.modeRow}>
           {["Spots", "Buildings"].map((label, index) => {
             const active = byBuilding === (index === 1);
@@ -128,16 +138,15 @@ export function SpotListView({
                 style={[styles.mode, active && { backgroundColor: COLORS.surfaceElevated }]}
                 onPress={() => setByBuilding(index === 1)}>
                 <Text style={{ color: active ? COLORS.white : COLORS.textSecondary, fontWeight: "600" }}>{label}</Text>
+                {active && (
+                  <Text style={[styles.modeBlurb, { color: hoursBlurbColor }]}>
+                    {HOURS_FILTER_BLURB[hoursFilter]}
+                  </Text>
+                )}
               </Pressable>
             );
           })}
         </View>
-        <View style={styles.banner}>
-          <Text style={styles.bannerText}>
-            Sample dataset for prototype testing — verify hours and access on campus.
-          </Text>
-        </View>
-        </>
       }
       ItemSeparatorComponent={() => <View style={styles.separator} />}
       renderItem={({ item: spot, index }) => {
@@ -147,11 +156,20 @@ export function SpotListView({
           return (
             <Pressable accessibilityRole="button" onPress={() => onOpenGroup(group)}
               style={({ pressed }) => [styles.card, styles.cardHeader, pressed && { opacity: 0.75 }]}>
-              <SpotThumbnail spot={spot} size={64} />
+              <SpotThumbnail spot={spot} size={84} />
               <View style={styles.cardHeaderText}>
-                <Text style={styles.buildingTitle}>{spot.spotType === "outdoor" ? spot.name : spot.buildingName}</Text>
-                <Text style={styles.cardLocation}>{spot.campusArea}</Text>
-                <Text style={{ color: COLORS.brandGlow }}>
+                <Text
+                  style={styles.buildingTitle}
+                  numberOfLines={2}
+                  ellipsizeMode="tail"
+                >
+                  {spot.spotType === "outdoor" ? spot.name : spot.buildingName}
+                </Text>
+                <Text
+                  style={{ color: COLORS.brandGlow }}
+                  numberOfLines={1}
+                  ellipsizeMode="tail"
+                >
                   {count === group.spots.length ? `${count} ${count === 1 ? "spot" : "spots"}` : `${count} of ${group.spots.length} spots match`}
                 </Text>
               </View>
@@ -159,7 +177,6 @@ export function SpotListView({
             </Pressable>
           );
         }
-        const schedule = schedulesById.get(spot.id);
         const isSelected = spot.id === selectedSpotId;
 
         return (
@@ -175,73 +192,65 @@ export function SpotListView({
             ]}
           >
             <View style={styles.cardHeader}>
-              <SpotThumbnail spot={spot} size={64} />
+              <SpotThumbnail spot={spot} size={84} />
               <View style={styles.cardHeaderText}>
-                <View style={styles.cardTop}>
-                  <Text style={styles.cardTitle}>{spot.name}</Text>
-                  {schedule && (
-                    <ScheduleBadge
-                      schedule={schedule}
-                      increaseContrast={increaseContrast}
-                    />
-                  )}
-                </View>
-
-                <Text style={styles.cardLocation}>
-                  {spot.buildingName} · {spot.floorLabel} · {spot.campusArea}
+                <Text
+                  style={styles.cardTitle}
+                  numberOfLines={2}
+                  ellipsizeMode="tail"
+                >
+                  {spot.name}
+                </Text>
+                <Text
+                  style={styles.cardLocation}
+                  numberOfLines={2}
+                  ellipsizeMode="tail"
+                >
+                  {spot.buildingName} · {spot.floorLabel}
                 </Text>
               </View>
             </View>
 
-            <View style={styles.cardBottom}>
-              <SpotAttributeChips
-                spot={spot}
-                increaseContrast={increaseContrast}
-              />
-              <View style={styles.cardActions}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Show ${spot.name} on map`}
-                  onPress={() => {
-                    Haptics.selectionAsync().catch(() => {});
-                    onShowOnMap(spot.id);
-                  }}
-                  style={({ pressed }) => [
-                    styles.btn,
-                    styles.btnGhost,
-                    styles.btnSm,
-                    pressed && styles.btnSecondaryPressed,
-                  ]}
-                >
-                  <Ionicons
-                    name="map-outline"
-                    size={15}
-                    color={COLORS.textPrimary}
-                  />
-                  <Text style={styles.btnGhostText}>Map</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`View details for ${spot.name}`}
-                  onPress={() => {
-                    Haptics.selectionAsync().catch(() => {});
-                    onSelectAndOpenDetails(spot.id);
-                  }}
-                  style={({ pressed }) => [
-                    styles.btn,
-                    styles.btnPrimary,
-                    styles.btnSm,
-                    pressed && styles.btnPrimaryPressed,
-                  ]}
-                >
-                  <Text style={styles.btnPrimaryText}>Details</Text>
-                  <Ionicons
-                    name="chevron-forward"
-                    size={15}
-                    color={COLORS.brandInkOnAccent}
-                  />
-                </Pressable>
-              </View>
+            <View style={styles.cardActions}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Show ${spot.name} on map`}
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  onShowOnMap(spot.id);
+                }}
+                style={({ pressed }) => [
+                  styles.btn,
+                  styles.btnGhost,
+                  styles.btnSm,
+                  styles.cardActionBtn,
+                  pressed && styles.btnSecondaryPressed,
+                ]}
+              >
+                <Ionicons
+                  name="map-outline"
+                  size={15}
+                  color={COLORS.textPrimary}
+                />
+                <Text style={styles.btnGhostText}>Map</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`View details for ${spot.name}`}
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  onSelectAndOpenDetails(spot.id);
+                }}
+                style={({ pressed }) => [
+                  styles.btn,
+                  styles.btnPrimary,
+                  styles.btnSm,
+                  styles.cardActionBtn,
+                  pressed && styles.btnPrimaryPressed,
+                ]}
+              >
+                <Text style={styles.btnPrimaryText}>Details</Text>
+              </Pressable>
             </View>
           </Pressable>
         );
@@ -252,7 +261,8 @@ export function SpotListView({
 
 const styles = StyleSheet.create({
   modeRow: { flexDirection: "row", padding: 4, borderRadius: 16, backgroundColor: COLORS.surfaceGrouped, marginBottom: 12 },
-  mode: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: 12 },
+  mode: { flex: 1, minHeight: 44, paddingVertical: 6, alignItems: "center", justifyContent: "center", borderRadius: 12, gap: 1 },
+  modeBlurb: { ...TYPE.caption1 },
   buildingTitle: { ...TYPE.headline, color: COLORS.textPrimary },
   list: {
     flex: 1,
@@ -266,19 +276,6 @@ const styles = StyleSheet.create({
     maxWidth: 680,
     width: "100%",
     alignSelf: "center",
-  },
-  banner: {
-    backgroundColor: COLORS.surfaceGrouped,
-    borderRadius: RADII.md,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginBottom: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.separator,
-  },
-  bannerText: {
-    ...TYPE.footnote,
-    color: COLORS.textMuted,
   },
   separator: {
     height: 10,
@@ -309,18 +306,10 @@ const styles = StyleSheet.create({
   },
   cardHeaderText: {
     flex: 1,
+    minWidth: 0,
     gap: 6,
   },
-  cardTop: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    flexWrap: "wrap",
-    gap: 8,
-  },
   cardTitle: {
-    flex: 1,
-    minWidth: 140,
     ...TYPE.headline,
     color: COLORS.textPrimary,
   },
@@ -328,15 +317,14 @@ const styles = StyleSheet.create({
     ...TYPE.subhead,
     color: COLORS.textSecondary,
   },
-  cardBottom: {
-    marginTop: 2,
-    gap: 10,
-  },
   cardActions: {
     flexDirection: "row",
-    justifyContent: "flex-end",
-    flexWrap: "wrap",
-    gap: 8,
+    width: "100%",
+    gap: SPACING.sm,
+  },
+  cardActionBtn: {
+    flex: 1,
+    minWidth: 0,
   },
   emptyWrap: {
     flex: 1,
@@ -387,7 +375,8 @@ const styles = StyleSheet.create({
   },
   btnSm: {
     minHeight: 44,
-    paddingHorizontal: 15,
+    gap: 4,
+    paddingHorizontal: 11,
     paddingVertical: 10,
   },
   btnPrimary: {

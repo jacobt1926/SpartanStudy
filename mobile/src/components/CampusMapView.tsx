@@ -19,6 +19,7 @@ import MapView, {
   type MapMarkerProps,
   type Region,
 } from "react-native-maps";
+import { BlurTargetView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
 import { Ionicons } from "@expo/vector-icons";
@@ -33,6 +34,8 @@ type CampusMapViewProps = {
   selectedGroupId: string | null;
   sheetVisibleHeight: Animated.Value;
   sheetPeekHeight?: number | null;
+  blurTargetRef?: React.RefObject<React.ComponentRef<typeof View> | null>;
+  hideMapControls?: boolean;
   onSelectGroup: (group: SpotGroup | null) => void;
 };
 
@@ -292,6 +295,8 @@ export function CampusMapView({
   selectedGroupId,
   sheetVisibleHeight,
   sheetPeekHeight,
+  blurTargetRef,
+  hideMapControls = false,
   onSelectGroup,
 }: CampusMapViewProps) {
   const mapRef = useRef<MapView | null>(null);
@@ -439,108 +444,111 @@ export function CampusMapView({
 
   return (
     <View style={styles.container}>
-      <MapView
-        ref={mapRef}
-        style={StyleSheet.absoluteFill}
-        provider={PROVIDER_DEFAULT}
-        mapType={Platform.OS === "ios" ? "mutedStandard" : "standard"}
-        initialRegion={MSU_INITIAL_REGION}
-        cameraZoomRange={
-          Platform.OS === "ios" ? IOS_CAMERA_ZOOM_RANGE : undefined
-        }
-        minZoomLevel={Platform.OS === "android" ? 12.5 : undefined}
-        maxZoomLevel={Platform.OS === "android" ? 19 : undefined}
-        userInterfaceStyle="dark"
-        showsPointsOfInterests={false}
-        pointsOfInterestFilter={
-          Platform.OS === "ios" ? IOS_HIDDEN_POI_FILTER : undefined
-        }
-        showsUserLocation={hasLocationPermission}
-        showsMyLocationButton={false}
-        showsCompass={false}
-        rotateEnabled={false}
-        pitchEnabled={false}
-        onRegionChange={handleRegionChange}
-        onRegionChangeComplete={handleRegionChangeComplete}
-        onPress={() => {
-          if (selectedGroupId !== null) {
-            onSelectGroup(null);
+      <BlurTargetView ref={blurTargetRef} style={StyleSheet.absoluteFill}>
+        <MapView
+          ref={mapRef}
+          style={StyleSheet.absoluteFill}
+          provider={PROVIDER_DEFAULT}
+          mapType={Platform.OS === "ios" ? "mutedStandard" : "standard"}
+          initialRegion={MSU_INITIAL_REGION}
+          cameraZoomRange={
+            Platform.OS === "ios" ? IOS_CAMERA_ZOOM_RANGE : undefined
           }
-        }}
-      >
-        {groups.map((group) => {
-          const spot = group.anchor;
-          const multiple = group.spots.length > 1;
-          const [lng, lat] = spot.lngLat;
-          const isSelected = group.id === selectedGroupId;
+          minZoomLevel={Platform.OS === "android" ? 12.5 : undefined}
+          maxZoomLevel={Platform.OS === "android" ? 19 : undefined}
+          userInterfaceStyle="dark"
+          showsPointsOfInterests={false}
+          pointsOfInterestFilter={
+            Platform.OS === "ios" ? IOS_HIDDEN_POI_FILTER : undefined
+          }
+          showsUserLocation={hasLocationPermission}
+          showsMyLocationButton={false}
+          showsCompass={false}
+          rotateEnabled={false}
+          pitchEnabled={false}
+          onRegionChange={handleRegionChange}
+          onRegionChangeComplete={handleRegionChangeComplete}
+          onPress={() => {
+            if (selectedGroupId !== null) {
+              onSelectGroup(null);
+            }
+          }}
+        >
+          {groups.map((group) => {
+            const spot = group.anchor;
+            const multiple = group.spots.length > 1;
+            const [lng, lat] = spot.lngLat;
+            const isSelected = group.id === selectedGroupId;
 
-          return (
-            <CampusMarker
-              key={group.id}
-              coordinate={{ latitude: lat, longitude: lng }}
-              anchor={{ x: 0.5, y: 0.5 }}
-              iosCenterOffsetY={0}
-              zIndex={isSelected ? 30 : 20}
-              onPress={(event) => handlePressGroup(event, group)}
-              accessibilityLabel={getGroupAccessibilityLabel(group)}
-              childStyle={styles.pinTarget}
-            >
-              <View
-                style={[
-                  styles.countPin,
-                  !multiple && styles.singlePin,
-                  isSelected && styles.activePin,
-                ]}
+            return (
+              <CampusMarker
+                key={group.id}
+                coordinate={{ latitude: lat, longitude: lng }}
+                anchor={{ x: 0.5, y: 0.5 }}
+                iosCenterOffsetY={0}
+                zIndex={isSelected ? 30 : 20}
+                onPress={(event) => handlePressGroup(event, group)}
+                accessibilityLabel={getGroupAccessibilityLabel(group)}
+                childStyle={styles.pinTarget}
               >
-                {multiple ? (
-                  <Text
-                    maxFontSizeMultiplier={1.3}
-                    style={[styles.count, isSelected && styles.activeText]}
-                  >
-                    {group.matches.length}
-                  </Text>
-                ) : (
-                  <Ionicons
-                    name={spot.spotType === "outdoor" ? "leaf" : "book"}
-                    size={16}
-                    color={isSelected ? COLORS.brandInkOnAccent : COLORS.white}
-                  />
-                )}
-              </View>
-            </CampusMarker>
-          );
-        })}
+                <View
+                  style={[
+                    styles.countPin,
+                    !multiple && styles.singlePin,
+                    isSelected && styles.activePin,
+                  ]}
+                >
+                  {multiple ? (
+                    <Text
+                      maxFontSizeMultiplier={1.3}
+                      style={[styles.count, isSelected && styles.activeText]}
+                    >
+                      {group.matches.length}
+                    </Text>
+                  ) : (
+                    <Ionicons
+                      name={spot.spotType === "outdoor" ? "leaf" : "book"}
+                      size={16}
+                      color={isSelected ? COLORS.brandInkOnAccent : COLORS.white}
+                    />
+                  )}
+                </View>
+              </CampusMarker>
+            );
+          })}
 
-        {groups.map((group) => {
-          const isSelected = group.id === selectedGroupId;
+          {groups.map((group) => {
+            const isSelected = group.id === selectedGroupId;
 
-          return (
-            <PinLabelMarker
-              key={`${group.id}-label`}
-              group={group}
-              isSelected={isSelected}
-              visible={isSelected || showLabels}
-              reduceMotion={reduceMotion}
-              onPress={(event) => handlePressGroup(event, group)}
-            />
-          );
-        })}
-      </MapView>
+            return (
+              <PinLabelMarker
+                key={`${group.id}-label`}
+                group={group}
+                isSelected={isSelected}
+                visible={isSelected || showLabels}
+                reduceMotion={reduceMotion}
+                onPress={(event) => handlePressGroup(event, group)}
+              />
+            );
+          })}
+        </MapView>
 
-      {groups.length === 0 && (
-        <View style={[styles.emptyPill, { top: Math.max(insets.top, 12) + 102 }]}>
-          <Text style={styles.emptyPillText}>
-            No spots match the current filters.
-          </Text>
-        </View>
-      )}
+        {groups.length === 0 && (
+          <View style={[styles.emptyPill, { top: Math.max(insets.top, 12) + 102 }]}>
+            <Text style={styles.emptyPillText}>
+              No spots match the current filters.
+            </Text>
+          </View>
+        )}
+      </BlurTargetView>
 
       <Animated.View
-        pointerEvents="box-none"
+        pointerEvents={hideMapControls ? "none" : "box-none"}
         style={[
           styles.floatingButtons,
           {
             bottom: restingBottom,
+            opacity: hideMapControls ? 0 : 1,
             transform: [{ translateY: buttonsTranslateY }],
           },
         ]}

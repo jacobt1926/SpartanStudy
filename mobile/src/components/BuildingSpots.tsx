@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { floorName, type SpotGroup } from "@/lib/spots/buildings";
+import * as Haptics from "expo-haptics";
+import { buildingFloors, floorName, type SpotGroup } from "@/lib/spots/buildings";
 import type { ScheduleEvaluation } from "@/lib/spots/types";
 import { COLORS, RADII, TYPE } from "../theme";
 import { ScheduleBadge, SpotAttributeChips } from "./SpotBadges";
@@ -11,15 +12,31 @@ type Props = {
   schedules: Map<string, ScheduleEvaluation>;
   onOpen: (id: string) => void;
   increaseContrast: boolean;
+  selectedFloor?: string | null;
+  onSelectFloor?: (floor: string | null) => void;
+  showAll?: boolean;
+  onShowAllChange?: (showAll: boolean) => void;
 };
 
-export function BuildingSpots({ group, schedules, onOpen, increaseContrast }: Props) {
-  const [floor, setFloor] = useState<string | null>(null);
-  const [showAll, setShowAll] = useState(false);
+export function BuildingSpots({
+  group,
+  schedules,
+  onOpen,
+  increaseContrast,
+  selectedFloor,
+  onSelectFloor,
+  showAll: controlledShowAll,
+  onShowAllChange,
+}: Props) {
+  const [localFloor, setLocalFloor] = useState<string | null>(null);
+  const [localShowAll, setLocalShowAll] = useState(false);
+  const floor = selectedFloor !== undefined ? selectedFloor : localFloor;
+  const setFloor = onSelectFloor ?? setLocalFloor;
+  const showAll =
+    controlledShowAll !== undefined ? controlledShowAll : localShowAll;
+  const setShowAll = onShowAllChange ?? setLocalShowAll;
   const spots = showAll ? group.spots : group.matches;
-  const floors = [...new Set(spots.map(floorName))].sort((left, right) =>
-    left.localeCompare(right, undefined, { numeric: true }),
-  );
+  const floors = buildingFloors(spots);
   const selected = floor && floors.includes(floor) ? floor : null;
   return (
     <View style={{ gap: 12 }}>
@@ -27,7 +44,10 @@ export function BuildingSpots({ group, schedules, onOpen, increaseContrast }: Pr
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
           {[null, ...floors].map((label) => (
             <Pressable key={label ?? "all"} accessibilityRole="button"
-              accessibilityState={{ selected: label === selected }} onPress={() => setFloor(label)}
+              accessibilityState={{ selected: label === selected }} onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                setFloor(label);
+              }}
               style={[styles.floor, label === selected && { backgroundColor: COLORS.brandGlow }]}>
               <Text style={{ color: label === selected ? COLORS.brandInkOnAccent : COLORS.white }}>
                 {label ?? "All floors"}

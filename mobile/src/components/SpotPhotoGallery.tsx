@@ -134,12 +134,20 @@ export function SpotThumbnail({
       ]}
       fallback={
         <View style={styles.thumbPlaceholder}>
-          <Ionicons name="camera-outline" size={20} color={COLORS.textMuted} />
+          <Ionicons
+            name="camera-outline"
+            size={Math.max(20, Math.round(size * 0.34))}
+            color={COLORS.textMuted}
+          />
         </View>
       }
       errorFallback={
         <View style={styles.thumbPlaceholder}>
-          <Ionicons name="image-outline" size={20} color={COLORS.textMuted} />
+          <Ionicons
+            name="image-outline"
+            size={Math.max(20, Math.round(size * 0.34))}
+            color={COLORS.textMuted}
+          />
         </View>
       }
     />

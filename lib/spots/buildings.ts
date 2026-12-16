@@ -29,3 +29,9 @@ export function groupSpots(catalog: StudySpot[], filtered: StudySpot[]) {
 export function floorName(spot: StudySpot) {
   return spot.floorLabel.replace(/\s+\([^)]*\)$/, "");
 }
+
+export function buildingFloors(spots: readonly StudySpot[]) {
+  return [...new Set(spots.map(floorName))].sort((left, right) =>
+    left.localeCompare(right, undefined, { numeric: true }),
+  );
+}

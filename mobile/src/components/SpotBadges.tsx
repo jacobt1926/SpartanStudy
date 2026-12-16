@@ -166,9 +166,11 @@ export function ConditionNotice({
 export function SpotAttributeChips({
   spot,
   increaseContrast = false,
+  compact = false,
 }: {
   spot: StudySpot;
   increaseContrast?: boolean;
+  compact?: boolean;
 }) {
   const chips: { label: string; icon: IoniconName }[] = [
     {
@@ -182,17 +184,24 @@ export function SpotAttributeChips({
   ];
 
   return (
-    <View style={styles.chipsRow}>
+    <View style={[styles.chipsRow, compact && styles.chipsRowCompact]}>
       {chips.map(({ label, icon }) => (
         <View
           key={label}
           style={[
             styles.chip,
+            compact && styles.chipCompact,
             increaseContrast && styles.chipHighContrast,
           ]}
         >
-          <Ionicons name={icon} size={14} color={COLORS.textSecondary} />
-          <Text style={styles.chipText}>{label}</Text>
+          <Ionicons
+            name={icon}
+            size={compact ? 12 : 14}
+            color={COLORS.textSecondary}
+          />
+          <Text style={[styles.chipText, compact && styles.chipTextCompact]}>
+            {label}
+          </Text>
         </View>
       ))}
     </View>
@@ -240,6 +249,9 @@ const styles = StyleSheet.create({
     gap: 6,
     flexShrink: 1,
   },
+  chipsRowCompact: {
+    maxWidth: "100%",
+  },
   chip: {
     flexDirection: "row",
     alignItems: "center",
@@ -249,6 +261,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
+  chipCompact: {
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    flexShrink: 1,
+  },
   chipHighContrast: {
     borderWidth: 1,
     borderColor: COLORS.separatorHighContrast,
@@ -257,5 +275,9 @@ const styles = StyleSheet.create({
     ...TYPE.footnote,
     fontWeight: "500",
     color: COLORS.textSecondary,
+  },
+  chipTextCompact: {
+    ...TYPE.caption1,
+    flexShrink: 1,
   },
 });

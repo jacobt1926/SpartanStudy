@@ -142,7 +142,7 @@ export const DEFAULT_FILTERS: SpotFilters = {
   privacy: "all",
   groupSuitability: "all",
   occupancy: "any",
-  openNow: false,
+  hoursFilter: "all",
   stepFreeEntranceOnly: false,
   stepFreeRouteOnly: false,
   accessibleSeatingOnly: false,

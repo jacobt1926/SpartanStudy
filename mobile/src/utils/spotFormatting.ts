@@ -62,3 +62,16 @@ export async function openDirectionsToSpot(spot: StudySpot): Promise<void> {
     Alert.alert("Unable to open Maps", "Try checking directions in the spot details.");
   }
 }
+
+export async function openBookingUrl(url: string): Promise<void> {
+  try {
+    const supported = await Linking.canOpenURL(url);
+    if (!supported) {
+      Alert.alert("Booking link unavailable", `Visit ${url} in your browser to book.`);
+      return;
+    }
+    await Linking.openURL(url);
+  } catch {
+    Alert.alert("Unable to open booking page", `Visit ${url} in your browser to book.`);
+  }
+}

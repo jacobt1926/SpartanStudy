@@ -118,10 +118,13 @@ export function filterSpots(
       return false;
     }
 
-    if (filters.openNow) {
+    if (filters.hoursFilter !== "all") {
       const schedule = schedulesById.get(spot.id);
       const status = schedule?.status ?? "unknown";
-      if (status !== "open" && !(filters.includeUnknown && status === "unknown")) {
+      if (
+        status !== filters.hoursFilter &&
+        !(filters.includeUnknown && status === "unknown")
+      ) {
         return false;
       }
     }
@@ -168,7 +171,7 @@ export function countActiveFilters(filters: SpotFilters): number {
   if (filters.privacy !== "all") count += 1;
   if (filters.groupSuitability !== "all") count += 1;
   if (filters.occupancy !== "any") count += 1;
-  if (filters.openNow) count += 1;
+  if (filters.hoursFilter !== "all") count += 1;
   if (filters.stepFreeEntranceOnly) count += 1;
   if (filters.stepFreeRouteOnly) count += 1;
   if (filters.accessibleSeatingOnly) count += 1;

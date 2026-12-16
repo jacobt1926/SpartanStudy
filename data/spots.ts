@@ -47,6 +47,7 @@ export type StudySpotInput = {
   maxGroupSize?: number | null;
   access?: StudySpot["access"];
   accessDetails?: string;
+  bookingUrl?: string | null;
   accessibility?: Partial<StudySpot["accessibility"]>;
   hours?: Partial<StudySpot["hours"]>;
   photos?: StudySpot["photos"];
@@ -101,6 +102,7 @@ export function defineStudySpot(input: StudySpotInput): StudySpot {
     access: input.access ?? ["unknown"],
     accessDetails:
       input.accessDetails ?? "Access rules have not been confirmed yet.",
+    bookingUrl: input.bookingUrl ?? null,
     accessibility: {
       stepFreeEntrance: input.accessibility?.stepFreeEntrance ?? "unknown",
       stepFreeRoute: input.accessibility?.stepFreeRoute ?? "unknown",
@@ -132,6 +134,16 @@ export function defineStudySpot(input: StudySpotInput): StudySpot {
     isSampleData: input.isSampleData ?? true,
   };
 }
+
+const MINSKOFF_PAVILION_HOURS: StudySpotInput["hours"] = {
+  status: "scheduled",
+  weekly: [
+    { days: [1, 2, 3, 4, 5], openTime: "07:00", closeTime: "21:30" },
+    { days: [0, 6], openTime: "10:00", closeTime: "18:00" },
+  ],
+  displaySummary: "Mon–Fri 7:00 AM–9:30 PM · Sat–Sun 10:00 AM–6:00 PM (sample)",
+  source: "Sample schedule placeholder (verify before publishing)",
+};
 
 /**
  * Sample MSU study spots for Phase 1 prototyping.
@@ -294,7 +306,7 @@ export const studyspots: StudySpot[] = [
     floorLabel: "2nd floor",
     roomOrArea: "B-Wing hallway bench & alcove tables",
     spotType: "lounge",
-    lngLat: [-84.4815, 42.7273],
+    lngLat: [-84.48193, 42.72771],
     coordinateAccuracy: "building_centroid",
     description:
       "Compact nook convenient between lectures in Wells Hall; building hours need verification.",
@@ -403,7 +415,7 @@ export const studyspots: StudySpot[] = [
     floorLabel: "2nd floor",
     roomOrArea: "Overlook tables outside classrooms",
     spotType: "lounge",
-    lngLat: [-84.4748, 42.7304],
+    lngLat: [-84.47351, 42.72696],
     coordinateAccuracy: "building_centroid",
     description:
       "Modern study tables overlooking the Minskoff atrium; lively before/after business classes.",
@@ -430,16 +442,46 @@ export const studyspots: StudySpot[] = [
       accessibleRestroomNearby: "yes",
       details: "Step-free atrium access with wide circulation paths.",
     },
-    hours: {
-      status: "scheduled",
-      weekly: [
-        { days: [1, 2, 3, 4, 5], openTime: "07:00", closeTime: "21:30" },
-        { days: [0, 6], openTime: "10:00", closeTime: "18:00" },
-      ],
-      displaySummary: "Mon–Fri 7:00 AM–9:30 PM · Sat–Sun 10:00 AM–6:00 PM (sample)",
-      source: "Sample schedule placeholder (verify before publishing)",
-    },
+    hours: MINSKOFF_PAVILION_HOURS,
+    photos: [
+      {
+        asset: "minskoff-2f-atrium",
+        alt: "Interior atrium of the Edward J. Minskoff Pavilion showing wood-slat ceiling, tiered wooden seating stairs, and 2nd floor study alcove",
+        caption: "Edward J. Minskoff Pavilion atrium and 2nd floor overlook.",
+        status: "verified",
+      },
+    ],
     amenitiesNote: "Panera / café counter on ground floor during daytime.",
+  }),
+
+  defineStudySpot({
+    id: "minskoff-ground-study-rooms",
+    name: "Minskoff Pavilion Study Rooms",
+    buildingName: "Edward J. Minskoff Pavilion",
+    campusArea: "North Campus",
+    floorLabel: "Ground floor",
+    roomOrArea: "Rooms are located across ground floor.",
+    spotType: "study_room",
+    lngLat: [-84.47351, 42.72696],
+    coordinateAccuracy: "building_centroid",
+    description: "Reservable study rooms in the Minskoff Pavilion",
+    entranceNote: "Enter via Shaw Lane plaza doors.",
+    indoorDirections: "Go directly down the stairs to the ground floor.",
+    typicalNoise: "conversational",
+    privacy: "private",
+    access: ["reservation_required"],
+    accessDetails: "Reserve a room via MSU Bookings.",
+    bookingUrl:
+      "https://bookings.cloud.microsoft/book/MinskoffPavilion@msu.edu/",
+    hours: MINSKOFF_PAVILION_HOURS,
+    photos: [
+      {
+        asset: "minskoff-ground-study-rooms",
+        alt: "Minskoff Pavilion ground floor study room with white collaborative tables, rolling mesh chairs, wall-mounted monitors, and whiteboards",
+        caption: "Minskoff Pavilion ground-floor reservable study room.",
+        status: "verified",
+      },
+    ],
   }),
 
   defineStudySpot({
@@ -450,7 +492,7 @@ export const studyspots: StudySpot[] = [
     floorLabel: "2nd floor",
     roomOrArea: "Lounge seating overlooking Grand River Ave",
     spotType: "lounge",
-    lngLat: [-84.4827, 42.7336],
+    lngLat: [-84.48283, 42.73418],
     coordinateAccuracy: "building_centroid",
     description:
       "Comfortable lounge armchairs and shared study tables near campus dining.",
@@ -489,7 +531,7 @@ export const studyspots: StudySpot[] = [
     floorLabel: "Ground floor",
     roomOrArea: "Central atrium seating pods",
     spotType: "cafe_area",
-    lngLat: [-84.4796, 42.7235],
+    lngLat: [-84.48161, 42.72227],
     coordinateAccuracy: "building_centroid",
     description:
       "Ground-floor tables in South Campus with quick food access nearby.",

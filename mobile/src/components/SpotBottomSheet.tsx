@@ -34,7 +34,7 @@ import { BuildingSpots } from "./BuildingSpots";
 export const SHEET_DISMISSED_HEIGHT = -48;
 const VELOCITY_PROJECTION_MS = 180;
 
-type SheetDetent = "peek" | "half" | "full";
+export type SheetDetent = "peek" | "half" | "full";
 
 function resolveSnapTarget({
   currentHeight,
@@ -104,28 +104,44 @@ type SheetEntry = {
 
 type SpotBottomSheetProps = {
   building?: SpotGroup;
+  buildingFloor?: string | null;
+  onBuildingFloorChange?: (floor: string | null) => void;
+  showAllBuildingSpots?: boolean;
+  onShowAllBuildingSpotsChange?: (showAll: boolean) => void;
   schedules: Map<string, ScheduleEvaluation>;
   nowMs?: number;
   onOpenSpot: (id: string) => void;
+  onBack?: () => void;
   spot: StudySpot | null;
   condition?: CurrentConditionSummary;
   schedule?: ScheduleEvaluation;
   sheetVisibleHeight: Animated.Value;
+  hasExpandedMapOverlay?: boolean;
   onPeekHeightChange?: (height: number) => void;
+  onDetentChange?: (detent: SheetDetent) => void;
+  onDismissComplete?: () => void;
   onAddObservation: (event: ObservationEvent) => void;
   onClose: () => void;
 };
 
 export function SpotBottomSheet({
   building,
+  buildingFloor,
+  onBuildingFloorChange,
+  showAllBuildingSpots,
+  onShowAllBuildingSpotsChange,
   schedules,
   nowMs,
   onOpenSpot,
+  onBack,
   spot,
   condition,
   schedule,
   sheetVisibleHeight,
+  hasExpandedMapOverlay = false,
   onPeekHeightChange,
+  onDetentChange,
+  onDismissComplete,
   onAddObservation,
   onClose,
 }: SpotBottomSheetProps) {
@@ -153,6 +169,7 @@ export function SpotBottomSheet({
 
   const entry = activeEntry ?? displayEntry;
   const activeSpotId = building?.id ?? activeEntry?.spot.id ?? null;
+  const hasDisplayEntry = Boolean(displayEntry);
 
   const isRegularWidth = screenWidth >= 680;
   const sheetHeight = Math.round(screenHeight * 0.88);
@@ -182,9 +199,13 @@ export function SpotBottomSheet({
   const peekVisibleHeightRef = useRef(peekVisibleHeight);
   const reduceMotionRef = useRef(reduceMotion);
   const onCloseRef = useRef(onClose);
-  const alreadyDismissedRef = useRef(false);
+  const onDismissCompleteRef = useRef(onDismissComplete);
+  const hasBackRef = useRef(Boolean(onBack && !building));
+  const activeSpotIdRef = useRef<string | null>(activeSpotId);
   const isDismissingRef = useRef(false);
-  const isDraggingRef = useRef(false);
+  const isDismissAnimationRunningRef = useRef(false);
+  const activeDragSourceRef = useRef<"peek" | "scroll" | null>(null);
+  const wasDismissingOnGrantRef = useRef(false);
   const prevSpotIdRef = useRef<string | null>(null);
   const scrollOffsetYRef = useRef(0);
   const isScrolledFromTopRef = useRef(false);
@@ -196,11 +217,28 @@ export function SpotBottomSheet({
   peekVisibleHeightRef.current = peekVisibleHeight;
   reduceMotionRef.current = reduceMotion;
   onCloseRef.current = onClose;
+  onDismissCompleteRef.current = onDismissComplete;
+  hasBackRef.current = Boolean(onBack && !building);
+  activeSpotIdRef.current = activeSpotId;
   isScrolledFromTopRef.current = isScrolledFromTop;
+
+  const getDetentHeight = useCallback((targetDetent: SheetDetent) => {
+    if (targetDetent === "full") {
+      return sheetHeightRef.current;
+    }
+    if (targetDetent === "half" && halfVisibleHeightRef.current !== null) {
+      return halfVisibleHeightRef.current;
+    }
+    return peekVisibleHeightRef.current;
+  }, []);
 
   useEffect(() => {
     onPeekHeightChange?.(peekVisibleHeight);
   }, [peekVisibleHeight, onPeekHeightChange]);
+
+  useEffect(() => {
+    onDetentChange?.(detent);
+  }, [detent, onDetentChange]);
 
   useEffect(() => {
     const id = sheetVisibleHeight.addListener(({ value }) => {
@@ -254,54 +292,83 @@ export function SpotBottomSheet({
     [sheetVisibleHeight],
   );
 
+  const startDismissAnimation = useCallback(() => {
+    isDismissingRef.current = true;
+    isDismissAnimationRunningRef.current = true;
+    setDetent("peek");
+    animateDismiss(() => {
+      isDismissingRef.current = false;
+      isDismissAnimationRunningRef.current = false;
+      setDisplayEntry(null);
+      onDismissCompleteRef.current?.();
+    });
+  }, [animateDismiss]);
+
+  const settleToCurrentDetent = useCallback(() => {
+    const targetHeight = getDetentHeight(detentRef.current);
+    if (Math.abs(currentVisibleHeightRef.current - targetHeight) > 0.5) {
+      animateTo(targetHeight);
+    }
+  }, [animateTo, getDetentHeight]);
+
   // Sync sheet height with open/close transitions and spot switches.
   useEffect(() => {
     if (activeSpotId) {
-      alreadyDismissedRef.current = false;
-      isDismissingRef.current = false;
       const isNewSpot = prevSpotIdRef.current !== activeSpotId;
       prevSpotIdRef.current = activeSpotId;
 
       if (isNewSpot) {
-        setDetent("peek");
+        isDismissingRef.current = false;
+        isDismissAnimationRunningRef.current = false;
+        activeDragSourceRef.current = null;
+        wasDismissingOnGrantRef.current = false;
+
+        const initialDetent: SheetDetent = hasBackRef.current
+          ? halfVisibleHeightRef.current !== null
+            ? "half"
+            : "full"
+          : "peek";
+
+        setDetent(initialDetent);
         scrollOffsetYRef.current = 0;
         isScrolledFromTopRef.current = false;
         setIsScrolledFromTop(false);
         scrollViewRef.current?.scrollTo({ y: 0, animated: false });
+        animateTo(getDetentHeight(initialDetent));
+        return;
       }
-      if (!isDraggingRef.current) {
-        const targetHeight =
-          !isNewSpot && detentRef.current === "full"
-            ? sheetHeightRef.current
-            : !isNewSpot && detentRef.current === "half" && halfVisibleHeightRef.current !== null
-              ? halfVisibleHeightRef.current
-              : peekVisibleHeight;
-        animateTo(targetHeight);
+
+      if (activeDragSourceRef.current === null && !isDismissingRef.current) {
+        animateTo(getDetentHeight(detentRef.current));
       }
       return;
     }
 
     prevSpotIdRef.current = null;
-    if (!displayEntry) return;
-
-    if (alreadyDismissedRef.current) {
-      alreadyDismissedRef.current = false;
+    activeDragSourceRef.current = null;
+    wasDismissingOnGrantRef.current = false;
+    if (!hasDisplayEntry) {
       isDismissingRef.current = false;
-      setDisplayEntry(null);
+      isDismissAnimationRunningRef.current = false;
       return;
     }
 
-    isDismissingRef.current = true;
-    setDetent("peek");
-    animateDismiss(() => {
-      isDismissingRef.current = false;
-      setDisplayEntry(null);
-    });
-  }, [activeSpotId, displayEntry, peekVisibleHeight, animateTo, animateDismiss]);
+    if (isDismissAnimationRunningRef.current) return;
+
+    startDismissAnimation();
+  }, [
+    activeSpotId,
+    hasDisplayEntry,
+    peekVisibleHeight,
+    animateTo,
+    getDetentHeight,
+    startDismissAnimation,
+  ]);
 
   const snapToDetent = useCallback(
     (nextDetent: SheetDetent, targetHeight: number) => {
       isDismissingRef.current = false;
+      isDismissAnimationRunningRef.current = false;
       if (nextDetent !== detentRef.current) {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
       }
@@ -320,21 +387,23 @@ export function SpotBottomSheet({
   }, [snapToDetent]);
 
   const dismiss = useCallback(() => {
-    if (isDismissingRef.current) return;
+    if (isDismissingRef.current || !activeSpotIdRef.current) return;
     isDismissingRef.current = true;
+    activeDragSourceRef.current = null;
+    wasDismissingOnGrantRef.current = false;
     Haptics.selectionAsync().catch(() => {});
-    setDetent("peek");
-    animateDismiss(() => {
-      isDismissingRef.current = false;
-      alreadyDismissedRef.current = true;
-      onCloseRef.current();
-    });
-  }, [animateDismiss]);
+    onCloseRef.current();
+  }, []);
 
-  const sharedPanCallbacks = useRef({
+  const createPanCallbacks = (source: "peek" | "scroll") => ({
     onPanResponderGrant: () => {
+      // RN calls onResponderGrant before checking the current responder's
+      // termination request, so track ownership and release it in onPanResponderReject.
+      if (activeDragSourceRef.current !== null) return;
+      activeDragSourceRef.current = source;
+      wasDismissingOnGrantRef.current = isDismissingRef.current;
       isDismissingRef.current = false;
-      isDraggingRef.current = true;
+      isDismissAnimationRunningRef.current = false;
       dragStartVisibleHeightRef.current = currentVisibleHeightRef.current;
       sheetVisibleHeight.stopAnimation((value) => {
         dragStartVisibleHeightRef.current = value;
@@ -342,6 +411,7 @@ export function SpotBottomSheet({
       });
     },
     onPanResponderMove: (_: unknown, gesture: PanResponderGestureState) => {
+      if (activeDragSourceRef.current !== source) return;
       const next = Math.max(
         SHEET_DISMISSED_HEIGHT,
         Math.min(
@@ -353,7 +423,9 @@ export function SpotBottomSheet({
       sheetVisibleHeight.setValue(next);
     },
     onPanResponderRelease: (_: unknown, gesture: PanResponderGestureState) => {
-      isDraggingRef.current = false;
+      if (activeDragSourceRef.current !== source) return;
+      activeDragSourceRef.current = null;
+      wasDismissingOnGrantRef.current = false;
       const result = resolveSnapTarget({
         currentHeight: currentVisibleHeightRef.current,
         startHeight: dragStartVisibleHeightRef.current,
@@ -371,24 +443,40 @@ export function SpotBottomSheet({
       }
     },
     onPanResponderTerminate: () => {
-      isDraggingRef.current = false;
-      const targetHeight =
-        detentRef.current === "full"
-          ? sheetHeightRef.current
-          : detentRef.current === "half" && halfVisibleHeightRef.current !== null
-            ? halfVisibleHeightRef.current
-            : peekVisibleHeightRef.current;
-      animateTo(targetHeight);
+      if (activeDragSourceRef.current !== source) return;
+      activeDragSourceRef.current = null;
+      wasDismissingOnGrantRef.current = false;
+      if (activeSpotIdRef.current && !isDismissingRef.current) {
+        settleToCurrentDetent();
+      }
+    },
+    onPanResponderReject: () => {
+      if (activeDragSourceRef.current !== source) return;
+      activeDragSourceRef.current = null;
+      const wasDismissing = wasDismissingOnGrantRef.current;
+      wasDismissingOnGrantRef.current = false;
+      if (wasDismissing || !activeSpotIdRef.current) {
+        startDismissAnimation();
+        return;
+      }
+      settleToCurrentDetent();
     },
     onPanResponderTerminationRequest: () => false,
     onShouldBlockNativeResponder: () => true,
-  }).current;
+  });
+
+  const canStartDrag = () =>
+    activeDragSourceRef.current === null &&
+    activeSpotIdRef.current !== null &&
+    !isDismissingRef.current;
 
   const peekPanResponder = useRef(
     PanResponder.create({
       onMoveShouldSetPanResponder: (_, gesture) =>
-        Math.abs(gesture.dy) > 6 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
-      ...sharedPanCallbacks,
+        canStartDrag() &&
+        Math.abs(gesture.dy) > 6 &&
+        Math.abs(gesture.dy) > Math.abs(gesture.dx),
+      ...createPanCallbacks("peek"),
     }),
   ).current;
 
@@ -397,11 +485,12 @@ export function SpotBottomSheet({
   const scrollPanResponder = useRef(
     PanResponder.create({
       onMoveShouldSetPanResponderCapture: (_, gesture) =>
+        canStartDrag() &&
         Math.abs(gesture.dy) > Math.abs(gesture.dx) &&
         (isExpandedRef.current
           ? scrollOffsetYRef.current <= 1.5 && gesture.dy > 4
           : Math.abs(gesture.dy) > 6),
-      ...sharedPanCallbacks,
+      ...createPanCallbacks("scroll"),
     }),
   ).current;
 
@@ -430,9 +519,22 @@ export function SpotBottomSheet({
   }
 
   const maxSheetHeight = Math.max(peekVisibleHeight + 1, sheetHeight);
+  const dockHeight = Math.max(
+    peekVisibleHeight + 1,
+    halfVisibleHeight ?? maxSheetHeight,
+  );
   const floatingInset = 8;
   const floatingBottomInset = floatingInset;
   const floatingHorizontalInset = floatingInset;
+  // Keep bottom corners concentric with rounded screens as inset shrinks to 0
+  // so the corners expand at the same rate as the sides instead of clipping early.
+  const hasRoundedScreenCorners = insets.bottom > 0;
+  const peekBottomRadius = hasRoundedScreenCorners
+    ? Math.max(RADII.sheet, 44)
+    : RADII.sheet;
+  const fullBottomRadius = hasRoundedScreenCorners
+    ? peekBottomRadius + floatingInset
+    : 0;
 
   const sheetAnimatedHeight = sheetVisibleHeight.interpolate({
     inputRange: [peekVisibleHeight, maxSheetHeight],
@@ -445,25 +547,48 @@ export function SpotBottomSheet({
     extrapolate: "clamp",
   });
   const sheetBottom = sheetVisibleHeight.interpolate({
-    inputRange: [peekVisibleHeight, maxSheetHeight],
+    inputRange: [peekVisibleHeight, dockHeight],
     outputRange: [floatingBottomInset, 0],
     extrapolate: "clamp",
   });
   const sheetHorizontalInset = sheetVisibleHeight.interpolate({
-    inputRange: [peekVisibleHeight, maxSheetHeight],
+    inputRange: [peekVisibleHeight, dockHeight],
     outputRange: [floatingHorizontalInset, 0],
     extrapolate: "clamp",
   });
+  // Compensate inner padding as sheetHorizontalInset shrinks to 0 so the header
+  // width stays constant and titles do not re-wrap between peek and half/full.
+  const peekHorizontalPadding = isRegularWidth
+    ? SPACING.xl
+    : sheetVisibleHeight.interpolate({
+        inputRange: [peekVisibleHeight, dockHeight],
+        outputRange: [SPACING.lg, SPACING.lg + floatingHorizontalInset],
+        extrapolate: "clamp",
+      });
   const sheetBottomRadius = sheetVisibleHeight.interpolate({
-    inputRange: [peekVisibleHeight, maxSheetHeight],
-    outputRange: [Math.max(RADII.sheet, 44), 0],
+    inputRange: [peekVisibleHeight, dockHeight],
+    outputRange: [peekBottomRadius, fullBottomRadius],
     extrapolate: "clamp",
   });
+  const sheetSideBorderWidth = isRegularWidth
+    ? StyleSheet.hairlineWidth
+    : sheetVisibleHeight.interpolate({
+        inputRange: [peekVisibleHeight, dockHeight],
+        outputRange: [StyleSheet.hairlineWidth, 0],
+        extrapolate: "clamp",
+      });
+  const backdropStartHeight =
+    hasExpandedMapOverlay && halfVisibleHeight !== null
+      ? Math.min(halfVisibleHeight, maxSheetHeight - 1)
+      : peekVisibleHeight;
   const backdropOpacity = sheetVisibleHeight.interpolate({
-    inputRange: [peekVisibleHeight, maxSheetHeight],
+    inputRange: [backdropStartHeight, maxSheetHeight],
     outputRange: [0, isRegularWidth ? 0.14 : 0.52],
     extrapolate: "clamp",
   });
+  const isBackdropInteractive =
+    Boolean(activeEntry) &&
+    (hasExpandedMapOverlay ? detent === "full" : isExpanded);
   const contentRevealOpacity = sheetVisibleHeight.interpolate({
     inputRange: [peekVisibleHeight, peekVisibleHeight + 28],
     outputRange: [0, 1],
@@ -482,7 +607,7 @@ export function SpotBottomSheet({
   return (
     <View style={[StyleSheet.absoluteFill, styles.container]} pointerEvents="box-none">
       <Animated.View
-        pointerEvents={isExpanded && Boolean(activeEntry) ? "auto" : "none"}
+        pointerEvents={isBackdropInteractive ? "auto" : "none"}
         style={[
           StyleSheet.absoluteFill,
           styles.backdrop,
@@ -516,6 +641,9 @@ export function SpotBottomSheet({
             height: sheetAnimatedHeight,
             borderBottomLeftRadius: sheetBottomRadius,
             borderBottomRightRadius: sheetBottomRadius,
+            borderLeftWidth: sheetSideBorderWidth,
+            borderRightWidth: sheetSideBorderWidth,
+            borderBottomWidth: sheetSideBorderWidth,
             borderColor: sheetBorderColor,
             backgroundColor: useGlassChrome
               ? "transparent"
@@ -545,11 +673,12 @@ export function SpotBottomSheet({
         )}
 
         {/* Drag handle & peek card header — functional layer */}
-        <View
+        <Animated.View
           {...peekPanResponder.panHandlers}
           onLayout={handlePeekLayout}
           style={[
             styles.peekSection,
+            { paddingHorizontal: peekHorizontalPadding },
             isExpanded && {
               borderBottomWidth: StyleSheet.hairlineWidth,
               borderBottomColor: dividerColor,
@@ -570,6 +699,23 @@ export function SpotBottomSheet({
           </Pressable>
 
           <View style={styles.headerRow}>
+            {onBack && !building && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Back to building spots"
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  onBack();
+                }}
+                style={({ pressed }) => [
+                  styles.closeBtn,
+                  increaseContrast && styles.closeBtnHighContrast,
+                  pressed && styles.closeBtnPressed,
+                ]}
+              >
+                <Ionicons name="chevron-back" size={20} color={COLORS.textSecondary} />
+              </Pressable>
+            )}
             <View style={styles.headingCol}>
               <Text style={styles.title}>{building ? building.anchor.buildingName : entry.spot.name}</Text>
               <Text style={styles.subtitle}>
@@ -590,10 +736,8 @@ export function SpotBottomSheet({
             </Pressable>
           </View>
 
-          <View style={styles.footerRow}>
-            {building ? (
-              <Text style={styles.subtitle}>Study spots</Text>
-            ) : (
+          {!building && (
+            <View style={styles.footerRow}>
               <View style={styles.badgesRow}>
                 <ScheduleBadge
                   schedule={entry.schedule}
@@ -605,9 +749,9 @@ export function SpotBottomSheet({
                   increaseContrast={increaseContrast}
                 />
               </View>
-            )}
-          </View>
-        </View>
+            </View>
+          )}
+        </Animated.View>
 
         {/* Scrollable details share the unified sheet material */}
         <Animated.View
@@ -639,6 +783,10 @@ export function SpotBottomSheet({
               schedules={schedules}
               onOpen={onOpenSpot}
               increaseContrast={increaseContrast}
+              selectedFloor={buildingFloor}
+              onSelectFloor={onBuildingFloorChange}
+              showAll={showAllBuildingSpots}
+              onShowAllChange={onShowAllBuildingSpotsChange}
             /> : <SpotDetailsContent
               spot={entry.spot}
               condition={entry.condition}
@@ -664,7 +812,6 @@ const styles = StyleSheet.create({
     position: "absolute",
     borderTopLeftRadius: RADII.sheet,
     borderTopRightRadius: RADII.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
     borderTopWidth: 1,
     overflow: "hidden",
     ...Platform.select({
@@ -682,7 +829,6 @@ const styles = StyleSheet.create({
     right: 0,
   },
   peekSection: {
-    paddingHorizontal: SPACING.xl,
     paddingBottom: 16,
     gap: 10,
   },

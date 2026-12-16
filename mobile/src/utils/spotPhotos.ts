@@ -7,6 +7,8 @@ import type { SpotPhoto } from "@/lib/spots/types";
  */
 export const LOCAL_SPOT_PHOTO_ASSETS: Record<string, ImageSourcePropType> = {
   "wells-hall-discombobulator": require("../../assets/spots/wells-hall-discombobulator.jpg"),
+  "minskoff-2f-atrium": require("../../assets/spots/minskoff-2f-atrium.webp"),
+  "minskoff-ground-study-rooms": require("../../assets/spots/minskoff-ground-study-rooms.jpg"),
 };
 
 const URI_SCHEME_PATTERN = /^(https?:|file:|data:|asset:|ph:|content:|\/)/i;

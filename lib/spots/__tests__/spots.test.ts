@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createSampleObservations, defineStudySpot, studyspots } from "../../../data/spots";
 import { DEFAULT_FILTERS } from "../constants";
-import { floorName, groupSpots } from "../buildings";
+import { buildingFloors, floorName, groupSpots } from "../buildings";
 import { countActiveFilters, filterSpots } from "../filters";
 import { createObservationEvent, deriveCurrentCondition } from "../observations";
 import { getDisplayPhotos, hasPhotoReference, selectPrimaryPhoto } from "../photos";
@@ -20,6 +20,14 @@ describe("building discovery", () => {
     assert.deepEqual(groups[0].matches, [second]);
     assert.deepEqual(groups[0].spots, [first, second]);
     assert.equal(floorName(first), floorName(second));
+    assert.deepEqual(
+      buildingFloors([
+        { ...studyspots[0], floorLabel: "3rd floor (B-Wing atrium)" },
+        { ...studyspots[0], floorLabel: "2nd floor" },
+        { ...studyspots[0], floorLabel: "2nd floor (East Wing)" },
+      ]),
+      ["2nd floor", "3rd floor"],
+    );
   });
 
   it("keeps outdoor spots separate even with a shared building ID", () => {
@@ -49,6 +57,27 @@ describe("data/spots seed catalog", () => {
     assert.equal(minimal.accessibility.stepFreeEntrance, "unknown");
     assert.equal(minimal.verificationStatus, "sample_unverified");
     assert.equal(minimal.isSampleData, true);
+    assert.equal(minimal.bookingUrl, null);
+  });
+
+  it("includes Minskoff Pavilion Study Rooms grouped with 2nd Floor Atrium Tables", () => {
+    const atrium = studyspots.find((spot) => spot.id === "minskoff-2f-tables");
+    const rooms = studyspots.find((spot) => spot.id === "minskoff-ground-study-rooms");
+    assert.ok(atrium);
+    assert.ok(rooms);
+    assert.equal(atrium.buildingId, rooms.buildingId);
+    assert.deepEqual(atrium.lngLat, rooms.lngLat);
+    assert.deepEqual(atrium.hours, rooms.hours);
+    assert.equal(rooms.spotType, "study_room");
+    assert.equal(rooms.floorLabel, "Ground floor");
+    assert.equal(rooms.typicalNoise, "conversational");
+    assert.equal(rooms.privacy, "private");
+    assert.equal(
+      rooms.bookingUrl,
+      "https://bookings.cloud.microsoft/book/MinskoffPavilion@msu.edu/",
+    );
+    assert.equal(selectPrimaryPhoto(atrium).asset, "minskoff-2f-atrium");
+    assert.equal(selectPrimaryPhoto(rooms).asset, "minskoff-ground-study-rooms");
   });
 });
 
@@ -323,8 +352,30 @@ describe("filters", () => {
     );
 
     assert.equal(
-      countActiveFilters({ ...DEFAULT_FILTERS, openNow: true, noise: "quiet" }),
+      countActiveFilters({ ...DEFAULT_FILTERS, hoursFilter: "open", noise: "quiet" }),
       2,
+    );
+    assert.equal(
+      countActiveFilters({ ...DEFAULT_FILTERS, hoursFilter: "closed" }),
+      1,
+    );
+
+    const openOnly = filterSpots(studyspots, conditions, schedules, {
+      ...DEFAULT_FILTERS,
+      hoursFilter: "open",
+    });
+    assert.equal(
+      openOnly.every((spot) => schedules.get(spot.id)?.status === "open"),
+      true,
+    );
+
+    const closedOnly = filterSpots(studyspots, conditions, schedules, {
+      ...DEFAULT_FILTERS,
+      hoursFilter: "closed",
+    });
+    assert.equal(
+      closedOnly.every((spot) => schedules.get(spot.id)?.status === "closed"),
+      true,
     );
   });
 });

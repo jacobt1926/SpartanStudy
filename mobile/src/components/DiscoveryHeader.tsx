@@ -45,6 +45,7 @@ type DiscoveryHeaderProps = {
   onViewModeChange: (mode: DiscoveryViewMode) => void;
   activeFilterCount: number;
   onOpenFilters: () => void;
+  onHeaderBottomChange?: (bottom: number) => void;
 };
 
 function GlassPill({
@@ -71,6 +72,7 @@ export function DiscoveryHeader({
   onViewModeChange,
   activeFilterCount,
   onOpenFilters,
+  onHeaderBottomChange,
 }: DiscoveryHeaderProps) {
   const insets = useSafeAreaInsets();
   const isOverlay = viewMode === "map";
@@ -125,6 +127,14 @@ export function DiscoveryHeader({
 
       <View
         pointerEvents="box-none"
+        onLayout={
+          isOverlay && onHeaderBottomChange
+            ? (event) => {
+                const { y, height } = event.nativeEvent.layout;
+                onHeaderBottomChange(Math.ceil(y + height));
+              }
+            : undefined
+        }
         style={[
           styles.navbarArea,
           isOverlay ? styles.navbarAreaOverlay : styles.navbarAreaSolid,

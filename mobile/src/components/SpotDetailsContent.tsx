@@ -28,6 +28,7 @@ import { useAccessibilityPreferences } from "../hooks/useAccessibilityPreference
 import { COLORS, RADII, SPACING, TYPE } from "../theme";
 import {
   getAccessibilitySummaryText,
+  openBookingUrl,
   openDirectionsToSpot,
 } from "../utils/spotFormatting";
 import { getNoiseIconName, getPrivacyIconName } from "./SpotBadges";
@@ -314,43 +315,6 @@ export function SpotDetailsContent({
       <View style={styles.section}>
         <Text style={styles.sectionHeading}>About</Text>
         <Text style={styles.description}>{spot.description}</Text>
-
-        {spot.spotType !== "outdoor" && (
-          <View style={styles.aboutDisclosureWrap}>
-            <DisclosureSection
-              title="How to find it"
-              hint={spot.buildingName}
-              icon="navigate-outline"
-              increaseContrast={increaseContrast}
-            >
-              <View style={styles.disclosureGroupRows}>
-                {steps.map((step, index) => (
-                  <SpaceDetailRow
-                    key={step.title}
-                    label={step.title}
-                    value={step.text}
-                    stackLayout
-                    showDivider={index < steps.length - 1}
-                    separatorColor={separatorColor}
-                  />
-                ))}
-              </View>
-
-              {spot.verificationStatus !== "verified" && (
-                <View
-                  style={[
-                    styles.notesSection,
-                    { borderTopColor: separatorColor },
-                  ]}
-                >
-                  <Text style={styles.routeWarning}>
-                    Unverified directions · Check signs on site.
-                  </Text>
-                </View>
-              )}
-            </DisclosureSection>
-          </View>
-        )}
       </View>
 
       {/* Environment — unboxed rows matching Apple Maps' Ratings rhythm */}
@@ -414,65 +378,59 @@ export function SpotDetailsContent({
       <View style={styles.section}>
         <Text style={styles.sectionHeading}>Details</Text>
 
-        <View style={styles.factItem}>
-          <View style={styles.factIconCol}>
-            <Ionicons name="time-outline" size={18} color={COLORS.textSecondary} />
-          </View>
-          <View style={styles.factContent}>
-            <Text style={styles.factTitle}>Hours</Text>
-            {hoursBreakdown.hasSchedule ? (
-              <Text style={styles.factBody}>
-                <Text style={styles.factBodyStrong}>
-                  {hoursBreakdown.today.dayName}
-                </Text>
-                {" · "}
-                {hoursBreakdown.today.isClosed
-                  ? hoursBreakdown.today.closedReason
-                    ? `Closed (${hoursBreakdown.today.closedReason})`
-                    : "Closed"
-                  : hoursBreakdown.today.hoursText}
-                {!hoursBreakdown.today.isClosed && schedule.status !== "unknown"
-                  ? ` · ${schedule.label}`
-                  : ""}
-              </Text>
-            ) : (
-              <Text style={styles.factBody}>
-                <Text style={styles.factBodyStrong}>{schedule.label}</Text>
-                {hoursBreakdown.todaySummary !== schedule.label
-                  ? ` · ${hoursBreakdown.todaySummary}`
-                  : null}
-              </Text>
-            )}
-          </View>
-        </View>
-
-        {hoursBreakdown.hasSchedule && (
-          <View style={styles.hoursDropdownWrap}>
+        {hoursBreakdown.hasSchedule ? (
+          <>
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ expanded: hoursOpen }}
-              accessibilityLabel="Rest of the week hours"
+              accessibilityLabel={`Hours, ${hoursBreakdown.today.dayName}, ${
+                hoursBreakdown.today.isClosed
+                  ? hoursBreakdown.today.closedReason
+                    ? `Closed (${hoursBreakdown.today.closedReason})`
+                    : "Closed"
+                  : hoursBreakdown.today.hoursText
+              }`}
               onPress={() => {
                 Haptics.selectionAsync().catch(() => {});
                 setHoursOpen((prev) => !prev);
               }}
               style={({ pressed }) => [
-                styles.hoursDropdownTrigger,
-                { borderTopColor: separatorColor },
-                pressed && styles.hoursDropdownTriggerPressed,
+                styles.factItem,
+                pressed && styles.disclosureHeaderPressed,
               ]}
             >
-              <Text style={styles.hoursDropdownTitle}>Rest of the week</Text>
+              <View style={styles.factIconCol}>
+                <Ionicons name="time-outline" size={18} color={COLORS.textSecondary} />
+              </View>
+              <View style={styles.factContent}>
+                <Text style={styles.factTitle}>Hours</Text>
+                <Text style={styles.factBody}>
+                  <Text style={styles.factBodyStrong}>
+                    {hoursBreakdown.today.dayName}
+                  </Text>
+                  {" · "}
+                  {hoursBreakdown.today.isClosed
+                    ? hoursBreakdown.today.closedReason
+                      ? `Closed (${hoursBreakdown.today.closedReason})`
+                      : "Closed"
+                    : hoursBreakdown.today.hoursText}
+                  {!hoursBreakdown.today.isClosed && schedule.status !== "unknown"
+                    ? ` · ${schedule.label}`
+                    : ""}
+                </Text>
+              </View>
               <Ionicons
                 name={hoursOpen ? "chevron-up" : "chevron-down"}
                 size={18}
                 color={COLORS.textMuted}
+                style={styles.hoursChevron}
               />
             </Pressable>
 
             {hoursOpen && (
               <View
                 style={[
+                  styles.hoursDropdownWrap,
                   styles.hoursDropdownList,
                   { borderTopColor: separatorColor },
                 ]}
@@ -493,10 +451,60 @@ export function SpotDetailsContent({
                 ))}
               </View>
             )}
+          </>
+        ) : (
+          <View style={styles.factItem}>
+            <View style={styles.factIconCol}>
+              <Ionicons name="time-outline" size={18} color={COLORS.textSecondary} />
+            </View>
+            <View style={styles.factContent}>
+              <Text style={styles.factTitle}>Hours</Text>
+              <Text style={styles.factBody}>
+                <Text style={styles.factBodyStrong}>{schedule.label}</Text>
+                {hoursBreakdown.todaySummary !== schedule.label
+                  ? ` · ${hoursBreakdown.todaySummary}`
+                  : null}
+              </Text>
+            </View>
           </View>
         )}
 
-        {!isPublicAccess && (
+        {spot.spotType !== "outdoor" && (
+          <DisclosureSection
+            title="How to find it"
+            hint={spot.buildingName}
+            icon="navigate-outline"
+            increaseContrast={increaseContrast}
+          >
+            <View style={styles.disclosureGroupRows}>
+              {steps.map((step, index) => (
+                <SpaceDetailRow
+                  key={step.title}
+                  label={step.title}
+                  value={step.text}
+                  stackLayout
+                  showDivider={index < steps.length - 1}
+                  separatorColor={separatorColor}
+                />
+              ))}
+            </View>
+
+            {spot.verificationStatus !== "verified" && (
+              <View
+                style={[
+                  styles.notesSection,
+                  { borderTopColor: separatorColor },
+                ]}
+              >
+                <Text style={styles.routeWarning}>
+                  Unverified directions · Check signs on site.
+                </Text>
+              </View>
+            )}
+          </DisclosureSection>
+        )}
+
+        {(!isPublicAccess || Boolean(spot.bookingUrl)) && (
           <>
             <View
               style={[styles.insetDivider, { backgroundColor: separatorColor }]}
@@ -511,16 +519,48 @@ export function SpotDetailsContent({
               </View>
               <View style={styles.factContent}>
                 <Text style={styles.factTitle}>Access</Text>
-                <Text style={styles.factBody}>
-                  {accessSummary} — {spot.accessDetails}
-                </Text>
+                {!isPublicAccess ? (
+                  <Text style={styles.factBody}>
+                    {accessSummary} — {spot.accessDetails}
+                    {spot.bookingUrl ? (
+                      <>
+                        {" "}
+                        <Text
+                          accessibilityRole="link"
+                          accessibilityLabel={`Book ${spot.name} online`}
+                          onPress={() => {
+                            Haptics.selectionAsync().catch(() => {});
+                            openBookingUrl(spot.bookingUrl!);
+                          }}
+                          style={styles.bookingLinkText}
+                        >
+                          Book here
+                        </Text>
+                      </>
+                    ) : null}
+                  </Text>
+                ) : (
+                  spot.bookingUrl && (
+                    <Pressable
+                      accessibilityRole="link"
+                      accessibilityLabel={`Book ${spot.name} online`}
+                      hitSlop={8}
+                      onPress={() => {
+                        Haptics.selectionAsync().catch(() => {});
+                        openBookingUrl(spot.bookingUrl!);
+                      }}
+                    >
+                      <Text style={[styles.factBody, styles.bookingLinkText]}>
+                        Book here
+                      </Text>
+                    </Pressable>
+                  )
+                )}
               </View>
             </View>
           </>
         )}
-      </View>
 
-      <View style={styles.disclosuresGroup}>
         <DisclosureSection
           title="Accessibility features"
           hint={getAccessibilitySummaryText(spot)}
@@ -606,9 +646,6 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
   },
   routeWarning: { ...TYPE.footnote, color: COLORS.statusAmberText },
-  aboutDisclosureWrap: {
-    marginTop: SPACING.sm,
-  },
   actionRow: {
     flexDirection: "row",
     alignItems: "stretch",
@@ -731,34 +768,20 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: COLORS.textPrimary,
   },
+  bookingLinkText: {
+    fontWeight: "600",
+    color: COLORS.brandGlow,
+    textDecorationLine: "underline",
+  },
+  hoursChevron: {
+    alignSelf: "center",
+  },
   hoursDropdownWrap: {
     marginLeft: 32,
-  },
-  hoursDropdownTrigger: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    minHeight: 44,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 10,
-    gap: SPACING.md,
-  },
-  hoursDropdownTriggerPressed: {
-    backgroundColor: COLORS.surfaceControl,
-    marginHorizontal: -8,
-    paddingHorizontal: 8,
-    borderRadius: RADII.md,
-  },
-  hoursDropdownTitle: {
-    ...TYPE.subheadEmphasized,
-    color: COLORS.textPrimary,
   },
   hoursDropdownList: {
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingBottom: SPACING.xs,
-  },
-  disclosuresGroup: {
-    gap: 0,
   },
   disclosureSection: {
     borderTopWidth: StyleSheet.hairlineWidth,
