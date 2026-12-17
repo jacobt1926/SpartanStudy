@@ -6,7 +6,6 @@ import {
   type StyleProp,
   StyleSheet,
   Text,
-  TextInput,
   View,
   type ViewStyle,
 } from "react-native";
@@ -14,7 +13,6 @@ import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import MaskedView from "@react-native-masked-view/masked-view";
 import * as Haptics from "expo-haptics";
-import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { COLORS, RADII } from "../theme";
 
@@ -39,13 +37,10 @@ const VIEW_MODES: readonly {
 ];
 
 type DiscoveryHeaderProps = {
-  searchQuery: string;
-  onSearchChange: (value: string) => void;
   viewMode: DiscoveryViewMode;
   onViewModeChange: (mode: DiscoveryViewMode) => void;
-  activeFilterCount: number;
-  onOpenFilters: () => void;
   onHeaderBottomChange?: (bottom: number) => void;
+  onLogoPress?: () => void;
 };
 
 function GlassPill({
@@ -66,13 +61,10 @@ function GlassPill({
 }
 
 export function DiscoveryHeader({
-  searchQuery,
-  onSearchChange,
   viewMode,
   onViewModeChange,
-  activeFilterCount,
-  onOpenFilters,
   onHeaderBottomChange,
+  onLogoPress,
 }: DiscoveryHeaderProps) {
   const insets = useSafeAreaInsets();
   const isOverlay = viewMode === "map";
@@ -101,7 +93,7 @@ export function DiscoveryHeader({
                     "rgba(0, 0, 0, 0.55)",
                     "rgba(0, 0, 0, 0)",
                   ]}
-                  locations={[0, 0.62, 0.82, 1]}
+                  locations={[0, 0.56, 0.82, 1]}
                   style={StyleSheet.absoluteFill}
                 />
               }
@@ -141,17 +133,36 @@ export function DiscoveryHeader({
           { paddingTop: Math.max(insets.top, 12) + 6 },
         ]}
       >
-        <View pointerEvents="none" style={styles.brandRow}>
-          <Image
-            source={BRAND_HORIZONTAL_LOGO}
-            style={styles.brandLogo}
-            resizeMode="contain"
-            accessibilityRole="image"
-            accessibilityLabel="SpartanStudy"
-          />
-        </View>
+        <View style={styles.topRow} pointerEvents="box-none">
+          {onLogoPress ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Center map on MSU campus"
+              onPress={onLogoPress}
+              hitSlop={8}
+              style={({ pressed }) => [
+                styles.brandWrap,
+                pressed && styles.brandPressed,
+              ]}
+            >
+              <Image
+                source={BRAND_HORIZONTAL_LOGO}
+                style={styles.brandLogo}
+                resizeMode="contain"
+              />
+            </Pressable>
+          ) : (
+            <View pointerEvents="none" style={styles.brandWrap}>
+              <Image
+                source={BRAND_HORIZONTAL_LOGO}
+                style={styles.brandLogo}
+                resizeMode="contain"
+                accessibilityRole="image"
+                accessibilityLabel="SpartanStudy"
+              />
+            </View>
+          )}
 
-        <View style={styles.row} pointerEvents="box-none">
           <GlassPill style={styles.segmentedWrap}>
             {VIEW_MODES.map(({ mode, label, accessibilityLabel }) => {
               const isActive = viewMode === mode;
@@ -180,68 +191,6 @@ export function DiscoveryHeader({
               );
             })}
           </GlassPill>
-
-          <GlassPill style={styles.searchBox}>
-            <Ionicons
-              name="search"
-              size={15}
-              color={COLORS.textMuted}
-              style={styles.searchIcon}
-            />
-            <TextInput
-              value={searchQuery}
-              onChangeText={onSearchChange}
-              placeholder="Search spots"
-              placeholderTextColor={COLORS.textMuted}
-              style={styles.searchInput}
-              returnKeyType="search"
-              clearButtonMode="never"
-              autoCorrect={false}
-              accessibilityLabel="Search study spots by name, building, or area"
-            />
-            {searchQuery.length > 0 && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Clear search"
-                hitSlop={10}
-                onPress={() => onSearchChange("")}
-                style={styles.clearBtn}
-              >
-                <Ionicons name="close-circle" size={16} color={COLORS.textMuted} />
-              </Pressable>
-            )}
-          </GlassPill>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={
-              activeFilterCount > 0
-                ? `Filters, ${activeFilterCount} active`
-                : "Filters"
-            }
-            hitSlop={6}
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-              onOpenFilters();
-            }}
-            style={({ pressed }) => [
-              styles.fixedItem,
-              pressed && styles.pillPressed,
-            ]}
-          >
-            <GlassPill
-              style={[
-                styles.filterBtn,
-                activeFilterCount > 0 && styles.filterBtnActive,
-              ]}
-            >
-              <Ionicons
-                name="options-outline"
-                size={18}
-                color={activeFilterCount > 0 ? COLORS.accent : COLORS.textPrimary}
-              />
-            </GlassPill>
-          </Pressable>
         </View>
       </View>
     </View>
@@ -254,7 +203,7 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    paddingBottom: 38,
+    paddingBottom: 14,
     zIndex: 20,
   },
   solidContainer: {
@@ -278,22 +227,23 @@ const styles = StyleSheet.create({
     borderColor: COLORS.borderGlass,
     overflow: "hidden",
   },
-  row: {
+  topRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    justifyContent: "space-between",
+    gap: 12,
   },
-  brandRow: {
-    marginBottom: 10,
+  brandWrap: {
+    flexShrink: 1,
     alignItems: "flex-start",
+  },
+  brandPressed: {
+    opacity: 0.72,
   },
   brandLogo: {
     height: 22,
     width: undefined,
     aspectRatio: 2560 / 442,
-  },
-  fixedItem: {
-    flexShrink: 0,
   },
   segmentedWrap: {
     flexShrink: 0,
@@ -324,41 +274,5 @@ const styles = StyleSheet.create({
   },
   segmentTextActive: {
     color: COLORS.white,
-  },
-  pillPressed: {
-    opacity: 0.82,
-    transform: [{ scale: 0.98 }],
-  },
-  searchBox: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    borderRadius: RADII.pill,
-    paddingHorizontal: 10,
-    height: 38,
-  },
-  searchIcon: {
-    marginRight: 6,
-  },
-  searchInput: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: 14,
-    color: COLORS.textPrimary,
-    paddingVertical: 0,
-  },
-  clearBtn: {
-    paddingLeft: 4,
-  },
-  filterBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  filterBtnActive: {
-    borderColor: COLORS.accent,
   },
 });

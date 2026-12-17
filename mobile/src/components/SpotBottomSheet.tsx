@@ -29,7 +29,9 @@ import { COLORS, RADII, SPACING, TYPE } from "../theme";
 import { ScheduleBadge, SpotAttributeChips } from "./SpotBadges";
 import { SpotDetailsContent } from "./SpotDetailsContent";
 import type { SpotGroup } from "@/lib/spots/buildings";
-import { BuildingSpots } from "./BuildingSpots";
+import { BuildingFloorSwitcher, BuildingSpots } from "./BuildingSpots";
+
+import { DeckActions, useCardSwipe, type DeckControls } from "./RecommendationDeck";
 
 export const SHEET_DISMISSED_HEIGHT = -48;
 const VELOCITY_PROJECTION_MS = 180;
@@ -103,6 +105,7 @@ type SheetEntry = {
 };
 
 type SpotBottomSheetProps = {
+  deck?: DeckControls;
   building?: SpotGroup;
   buildingFloor?: string | null;
   onBuildingFloorChange?: (floor: string | null) => void;
@@ -125,6 +128,7 @@ type SpotBottomSheetProps = {
 };
 
 export function SpotBottomSheet({
+  deck,
   building,
   buildingFloor,
   onBuildingFloorChange,
@@ -172,9 +176,17 @@ export function SpotBottomSheet({
   const hasDisplayEntry = Boolean(displayEntry);
 
   const isRegularWidth = screenWidth >= 680;
+  const swipe = useCardSwipe(
+    deck && !isExpanded ? activeSpotId : null,
+    isRegularWidth ? 440 : screenWidth,
+    reduceMotion,
+    isExpanded ? undefined : deck,
+  );
   const sheetHeight = Math.round(screenHeight * 0.88);
   const basePeekHeight = getSheetPeekVisibleHeight(insets.bottom);
-  const peekVisibleHeight = building
+  const compactBuildingPeek = Boolean(building && hasExpandedMapOverlay);
+  const showBuildingListAtPeek = Boolean(building && !compactBuildingPeek);
+  const peekVisibleHeight = showBuildingListAtPeek
     ? Math.max(
         Math.min(sheetHeight * 0.78, screenHeight * 0.48),
         measuredPeekHeight > 0 ? measuredPeekHeight + Math.max(insets.bottom, 12) : 0,
@@ -623,6 +635,7 @@ export function SpotBottomSheet({
       </Animated.View>
 
       <Animated.View
+        {...swipe.handlers}
         pointerEvents={activeEntry ? "auto" : "none"}
         style={[
           styles.sheet,
@@ -648,7 +661,11 @@ export function SpotBottomSheet({
             backgroundColor: useGlassChrome
               ? "transparent"
               : COLORS.surfaceGrouped,
-            transform: [{ translateY: sheetTranslateY }],
+            transform: [
+              { translateY: sheetTranslateY },
+              { translateX: swipe.x },
+              { rotate: reduceMotion ? "0deg" : swipe.rotate },
+            ],
           },
         ]}
       >
@@ -688,7 +705,13 @@ export function SpotBottomSheet({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={
-              isExpanded ? "Collapse spot details" : "Expand spot details"
+              building
+                ? isExpanded
+                  ? "Collapse building spots"
+                  : "Expand building spots"
+                : isExpanded
+                  ? "Collapse spot details"
+                  : "Expand spot details"
             }
             accessibilityHint="Double tap or drag to resize the spot card"
             hitSlop={{ top: 10, bottom: 10, left: 48, right: 48 }}
@@ -736,7 +759,14 @@ export function SpotBottomSheet({
             </Pressable>
           </View>
 
-          {!building && (
+          {compactBuildingPeek && building ? (
+            <BuildingFloorSwitcher
+              group={building}
+              selectedFloor={buildingFloor}
+              onSelectFloor={onBuildingFloorChange}
+              showAll={showAllBuildingSpots}
+            />
+          ) : !building ? (
             <View style={styles.footerRow}>
               <View style={styles.badgesRow}>
                 <ScheduleBadge
@@ -750,16 +780,22 @@ export function SpotBottomSheet({
                 />
               </View>
             </View>
-          )}
+          ) : null}
+          {deck && <DeckActions deck={deck} choose={swipe.choose} x={swipe.x} />}
         </Animated.View>
 
         {/* Scrollable details share the unified sheet material */}
         <Animated.View
           {...scrollPanResponder.panHandlers}
-          pointerEvents={isExpanded || building ? "auto" : "none"}
-          accessibilityElementsHidden={!isExpanded && !building}
-          importantForAccessibility={isExpanded || building ? "auto" : "no-hide-descendants"}
-          style={[styles.scrollWrap, { opacity: building ? 1 : contentRevealOpacity }]}
+          pointerEvents={isExpanded || showBuildingListAtPeek ? "auto" : "none"}
+          accessibilityElementsHidden={!isExpanded && !showBuildingListAtPeek}
+          importantForAccessibility={
+            isExpanded || showBuildingListAtPeek ? "auto" : "no-hide-descendants"
+          }
+          style={[
+            styles.scrollWrap,
+            { opacity: showBuildingListAtPeek ? 1 : contentRevealOpacity },
+          ]}
         >
           <ScrollView
             ref={scrollViewRef}
@@ -787,6 +823,7 @@ export function SpotBottomSheet({
               onSelectFloor={onBuildingFloorChange}
               showAll={showAllBuildingSpots}
               onShowAllChange={onShowAllBuildingSpotsChange}
+              hideFloorSwitcher={compactBuildingPeek}
             /> : <SpotDetailsContent
               spot={entry.spot}
               condition={entry.condition}

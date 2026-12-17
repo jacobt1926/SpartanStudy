@@ -1,5 +1,6 @@
 from plan import *
 import math
+import sys
 data={}
 def solid(p,z,h,m):
  for g in s.get_parts(p):
@@ -115,7 +116,16 @@ for x,y,w,l in [(27.55,-105,.22,18),(27.55,-55,.22,16),(4.6,-81,.3,10)]:
 box(-1,-80,6,8,3.72,.42,'Limestone')
 box(28,-55,4,15,3.8,.36,'Metal')
 for y in [-54,-41]:box(30.8,y,.32,.32,0,3.8,'Frame')
-json.dump(data,open('mesh.tmp','w'))
+if __name__ == '__main__' and '--cutaway' in sys.argv:
+ # Match solid()'s local coordinates. Leave a lip over the facade frames.
+ footprint = s.union_all([north, central, tower, annex, *(p for d,p in rooms
+                          if d['FLOOR'] in ('02','03'))]).buffer(.33, join_style=2)
+ outlines = [[[round(x-15, 3), round(y+75, 3)] for x,y in g.exterior.coords]
+             for g in s.get_parts(footprint)]
+ with open('../../mobile/assets/models/wells-slab.json', 'w') as output:
+  json.dump(outlines, output, separators=(',', ':'))
+else:
+ json.dump(data,open('mesh.tmp','w'))
 
 
 

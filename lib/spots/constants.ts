@@ -9,6 +9,7 @@ import type {
   PrivacyLevel,
   SpotFilters,
   SpotType,
+  StudyVibe,
   TriState,
 } from "./types";
 
@@ -134,8 +135,50 @@ export const COORDINATE_ACCURACY_LABELS: Record<CoordinateAccuracy, string> = {
   approximate: "Approximate sample pin",
 };
 
+export type StudyVibeDefinition = {
+  id: StudyVibe;
+  emoji: string;
+  label: string;
+  description: string;
+};
+
+export const STUDY_VIBES: readonly StudyVibeDefinition[] = [
+  {
+    id: "lock_in",
+    emoji: "🔒",
+    label: "Lock in",
+    description: "Quiet & solo focus",
+  },
+  {
+    id: "casual_study",
+    emoji: "☕",
+    label: "Casual study",
+    description: "Lounges & cafés",
+  },
+  {
+    id: "group_work",
+    emoji: "👥",
+    label: "Group work",
+    description: "Tables & team rooms",
+  },
+  {
+    id: "somewhere_new",
+    emoji: "🌿",
+    label: "Somewhere new",
+    description: "Beyond Library & Union",
+  },
+];
+
+export const VIBE_LABELS: Record<StudyVibe, string> = {
+  lock_in: "🔒 Lock in",
+  casual_study: "☕ Casual study",
+  group_work: "👥 Group work",
+  somewhere_new: "🌿 Somewhere new",
+};
+
 export const DEFAULT_FILTERS: SpotFilters = {
   searchQuery: "",
+  vibe: "all",
   campusArea: "all",
   spotType: "all",
   noise: "all",

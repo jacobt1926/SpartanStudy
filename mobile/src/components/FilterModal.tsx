@@ -19,6 +19,7 @@ import {
   NOISE_LABELS,
   PRIVACY_LABELS,
   SPOT_TYPE_LABELS,
+  STUDY_VIBES,
 } from "@/lib/spots/constants";
 import type {
   CampusArea,
@@ -28,6 +29,7 @@ import type {
   PrivacyLevel,
   SpotFilters,
   SpotType,
+  StudyVibe,
 } from "@/lib/spots/types";
 import { COLORS, RADII } from "../theme";
 
@@ -43,6 +45,14 @@ type Option<T extends string> = {
   value: T;
   label: string;
 };
+
+const VIBE_OPTIONS: Option<StudyVibe | "all">[] = [
+  { value: "all", label: "All vibes" },
+  ...STUDY_VIBES.map((vibe) => ({
+    value: vibe.id,
+    label: `${vibe.emoji} ${vibe.label}`,
+  })),
+];
 
 const CAMPUS_OPTIONS: Option<CampusArea | "all">[] = [
   { value: "all", label: "All areas" },
@@ -199,6 +209,13 @@ export function FilterModal({
         </View>
 
         <ScrollView contentContainerStyle={styles.body}>
+          <FilterPillRow
+            label="Vibe"
+            value={filters.vibe}
+            options={VIBE_OPTIONS}
+            onSelect={(vibe) => onChange({ ...filters, vibe })}
+          />
+
           <FilterPillRow
             label="Campus area"
             value={filters.campusArea}

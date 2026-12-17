@@ -16,7 +16,58 @@ type Props = {
   onSelectFloor?: (floor: string | null) => void;
   showAll?: boolean;
   onShowAllChange?: (showAll: boolean) => void;
+  hideFloorSwitcher?: boolean;
 };
+
+export function BuildingFloorSwitcher({
+  group,
+  selectedFloor,
+  onSelectFloor,
+  showAll = false,
+}: {
+  group: SpotGroup;
+  selectedFloor?: string | null;
+  onSelectFloor?: (floor: string | null) => void;
+  showAll?: boolean;
+}) {
+  const spots = showAll ? group.spots : group.matches;
+  const floors = buildingFloors(spots);
+  if (floors.length <= 1) return null;
+  const selected =
+    selectedFloor && floors.includes(selectedFloor) ? selectedFloor : null;
+
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={{ gap: 8 }}
+    >
+      {[null, ...floors].map((label) => (
+        <Pressable
+          key={label ?? "all"}
+          accessibilityRole="button"
+          accessibilityState={{ selected: label === selected }}
+          onPress={() => {
+            Haptics.selectionAsync().catch(() => {});
+            onSelectFloor?.(label);
+          }}
+          style={[
+            styles.floor,
+            label === selected && { backgroundColor: COLORS.brandGlow },
+          ]}
+        >
+          <Text
+            style={{
+              color: label === selected ? COLORS.brandInkOnAccent : COLORS.white,
+            }}
+          >
+            {label ?? "All floors"}
+          </Text>
+        </Pressable>
+      ))}
+    </ScrollView>
+  );
+}
 
 export function BuildingSpots({
   group,
@@ -27,6 +78,7 @@ export function BuildingSpots({
   onSelectFloor,
   showAll: controlledShowAll,
   onShowAllChange,
+  hideFloorSwitcher = false,
 }: Props) {
   const [localFloor, setLocalFloor] = useState<string | null>(null);
   const [localShowAll, setLocalShowAll] = useState(false);
@@ -40,21 +92,13 @@ export function BuildingSpots({
   const selected = floor && floors.includes(floor) ? floor : null;
   return (
     <View style={{ gap: 12 }}>
-      {floors.length > 1 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-          {[null, ...floors].map((label) => (
-            <Pressable key={label ?? "all"} accessibilityRole="button"
-              accessibilityState={{ selected: label === selected }} onPress={() => {
-                Haptics.selectionAsync().catch(() => {});
-                setFloor(label);
-              }}
-              style={[styles.floor, label === selected && { backgroundColor: COLORS.brandGlow }]}>
-              <Text style={{ color: label === selected ? COLORS.brandInkOnAccent : COLORS.white }}>
-                {label ?? "All floors"}
-              </Text>
-            </Pressable>
-          ))}
-        </ScrollView>
+      {!hideFloorSwitcher && (
+        <BuildingFloorSwitcher
+          group={group}
+          selectedFloor={selected}
+          onSelectFloor={setFloor}
+          showAll={showAll}
+        />
       )}
       {group.matches.length < group.spots.length && (
         <Pressable accessibilityRole="button" style={styles.toggle} onPress={() => {

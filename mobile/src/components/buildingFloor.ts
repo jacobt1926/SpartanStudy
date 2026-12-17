@@ -15,6 +15,37 @@ const COLOR_SELECTED = 0xffd166;
 const EMISSIVE_FEATURED = 0x0b5d33;
 const EMISSIVE_SELECTED = 0x4a3908;
 
+export function addSectionDetails(
+  floor: THREE.Group,
+  slab: number[][][],
+  [x, z]: readonly [number, number],
+) {
+  // Floor geometry is local XY, rotated into the scene's XZ plane.
+  const shapes = slab.map((ring) =>
+    new THREE.Shape(ring.map(([u, v]) => new THREE.Vector2(u, v))),
+  );
+  const base = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(shapes, { depth: 0.3, bevelEnabled: false }),
+    new THREE.MeshStandardMaterial({ color: 0x637971 }),
+  );
+  base.position.z = -0.28;
+  floor.add(base);
+
+  // A fixed-size locator in model units stays inside the smaller B335 alcove.
+  const pin = new THREE.Mesh(
+    new THREE.CircleGeometry(0.72, 32),
+    new THREE.MeshBasicMaterial({ color: 0x073c30 }),
+  );
+  pin.position.set(x, -z, 0.48);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.37, 0.58, 32),
+    new THREE.MeshBasicMaterial({ color: 0xffffff }),
+  );
+  ring.position.z = 0.01;
+  pin.add(ring);
+  floor.add(pin);
+}
+
 function roomBaseColor(use: string) {
   if (use === "Circulation") return COLOR_CIRCULATION;
   if (use === "Classroom" || use === "Conference" || use === "Meeting Room") {

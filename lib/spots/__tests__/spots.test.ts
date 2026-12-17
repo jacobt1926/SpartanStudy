@@ -4,6 +4,7 @@ import { createSampleObservations, defineStudySpot, studyspots } from "../../../
 import { DEFAULT_FILTERS } from "../constants";
 import { buildingFloors, floorName, groupSpots } from "../buildings";
 import { countActiveFilters, filterSpots } from "../filters";
+import { getActiveFilterChips, searchFilterOptions } from "../filterOptions";
 import { createObservationEvent, deriveCurrentCondition } from "../observations";
 import { getDisplayPhotos, hasPhotoReference, selectPrimaryPhoto } from "../photos";
 import { evaluateSpotSchedule, getSpotHoursBreakdown } from "../schedule";
@@ -377,6 +378,129 @@ describe("filters", () => {
       closedOnly.every((spot) => schedules.get(spot.id)?.status === "closed"),
       true,
     );
+  });
+
+  it("filters spots by study vibe and respects includeUnknown", () => {
+    const nowMs = Date.parse("2026-12-14T15:00:00-05:00");
+    const observations = createSampleObservations(nowMs);
+    const conditions = new Map<string, CurrentConditionSummary>();
+    const schedules = new Map<string, ScheduleEvaluation>();
+
+    for (const spot of studyspots) {
+      conditions.set(spot.id, deriveCurrentCondition(spot, observations, nowMs));
+      schedules.set(spot.id, evaluateSpotSchedule(spot, nowMs));
+    }
+
+    const lockIn = filterSpots(studyspots, conditions, schedules, {
+      ...DEFAULT_FILTERS,
+      vibe: "lock_in",
+    }).map((spot) => spot.id);
+    assert.deepEqual(lockIn, [
+      "msu-library-2w-quiet",
+      "wells-hall-b-alcove",
+      "brody-lower-study",
+    ]);
+
+    const casual = filterSpots(studyspots, conditions, schedules, {
+      ...DEFAULT_FILTERS,
+      vibe: "casual_study",
+    }).map((spot) => spot.id);
+    assert.equal(casual.includes("comm-arts-atrium"), true);
+    assert.equal(casual.includes("union-heritage-lounge"), true);
+    assert.equal(casual.includes("brody-lower-study"), false);
+
+    const groupWork = filterSpots(studyspots, conditions, schedules, {
+      ...DEFAULT_FILTERS,
+      vibe: "group_work",
+    }).map((spot) => spot.id);
+    assert.equal(groupWork.includes("stem-2f-atrium"), true);
+    assert.equal(groupWork.includes("minskoff-ground-study-rooms"), true);
+    assert.equal(groupWork.includes("msu-library-2w-quiet"), false);
+    assert.equal(groupWork.includes("brody-lower-study"), false);
+
+    const somewhereNew = filterSpots(studyspots, conditions, schedules, {
+      ...DEFAULT_FILTERS,
+      vibe: "somewhere_new",
+    }).map((spot) => spot.id);
+    assert.equal(somewhereNew.includes("msu-library-2w-quiet"), false);
+    assert.equal(somewhereNew.includes("union-heritage-lounge"), false);
+    assert.equal(somewhereNew.includes("wells-hall-discombobulator"), true);
+    assert.equal(somewhereNew.includes("brody-lower-study"), true);
+
+    const outdoorLibrary = defineStudySpot({
+      id: "lib-outdoor-patio",
+      name: "Main Library — Outdoor Patio",
+      buildingName: "Main Library",
+      buildingId: "main-library",
+      spotType: "outdoor",
+      lngLat: [-84.4828, 42.7309],
+    });
+    const minimalUnknown = defineStudySpot({
+      id: "minimal-unknown",
+      name: "Minimal Spot",
+      buildingName: "Test Hall",
+      lngLat: [-84.48, 42.73],
+    });
+
+    assert.equal(
+      filterSpots([outdoorLibrary], conditions, schedules, {
+        ...DEFAULT_FILTERS,
+        vibe: "somewhere_new",
+      }).length,
+      1,
+    );
+    assert.equal(
+      filterSpots([minimalUnknown], conditions, schedules, {
+        ...DEFAULT_FILTERS,
+        vibe: "lock_in",
+        includeUnknown: false,
+      }).length,
+      0,
+    );
+    assert.equal(
+      filterSpots([minimalUnknown], conditions, schedules, {
+        ...DEFAULT_FILTERS,
+        vibe: "lock_in",
+        includeUnknown: true,
+      }).length,
+      1,
+    );
+    assert.equal(
+      countActiveFilters({ ...DEFAULT_FILTERS, vibe: "lock_in" }),
+      1,
+    );
+  });
+
+  it("searches filter options and toggles active filter chips", () => {
+    const quietResults = searchFilterOptions("quiet");
+    assert.ok(quietResults.length > 0);
+    assert.equal(quietResults[0].id, "noise:quiet");
+
+    const cafeResults = searchFilterOptions("cafe");
+    assert.equal(cafeResults.some((item) => item.id === "spotType:cafe_area"), true);
+
+    const stepFreeResults = searchFilterOptions("step free");
+    assert.equal(
+      stepFreeResults.some((item) => item.id === "accessibility:stepFreeEntranceOnly"),
+      true,
+    );
+
+    const lockInResults = searchFilterOptions("lock in");
+    assert.equal(lockInResults[0].id, "vibe:lock_in");
+
+    let next = lockInResults[0].toggle(DEFAULT_FILTERS);
+    next = quietResults[0].toggle(next);
+    assert.equal(next.vibe, "lock_in");
+    assert.equal(next.noise, "quiet");
+
+    const activeChips = getActiveFilterChips(next);
+    assert.deepEqual(
+      activeChips.map((chip) => chip.id),
+      ["vibe:lock_in", "noise:quiet"],
+    );
+
+    next = lockInResults[0].toggle(next);
+    assert.equal(next.vibe, "all");
   });
 });
 

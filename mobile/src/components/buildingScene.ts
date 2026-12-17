@@ -1,9 +1,18 @@
-import { createBuildingFloor, type FloorUnit } from "./buildingFloor";
+import {
+  addSectionDetails,
+  createBuildingFloor,
+  type FloorUnit,
+} from "./buildingFloor";
 import type { ExpoWebGLRenderingContext } from "expo-gl";
 import { Asset } from "expo-asset";
 import { File } from "expo-file-system";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+
+// The loader and Expo can resolve different builds of Three.js.
+function isMesh(node: THREE.Object3D): node is THREE.Mesh {
+  return (node as THREE.Mesh).isMesh === true;
+}
 
 // Three r180 checks navigator.userAgent synchronously in GLTFParser.
 // React Native supplies navigator.product but may omit the user agent.
@@ -35,6 +44,7 @@ export type BuildingFloorSpec = {
   floorName: string;
   units: readonly FloorUnit[];
   featuredRooms?: readonly string[];
+  section?: { y: number; beacon: readonly [number, number] };
 };
 
 export type BuildingModelSpec = {
@@ -44,6 +54,7 @@ export type BuildingModelSpec = {
   poster: number;
   markers: readonly string[];
   hiddenExteriorPrefixes?: readonly string[];
+  cutaway?: { slab: number[][][]; roofY: number };
   floors: readonly BuildingFloorSpec[];
   baseHalfHeight: number;
   targetY: number;
@@ -56,6 +67,7 @@ export type BuildingModelSpec = {
 };
 
 export type BuildingSceneOptions = {
+  reduceMotion?: () => boolean;
   spotId?: string;
   spotIds?: readonly string[];
   transparent?: boolean;
@@ -95,7 +107,7 @@ export async function loadBuildingScene(
     "abort",
     () => {
       scene.traverse((node) => {
-        if (node instanceof THREE.Mesh) {
+        if (isMesh(node)) {
           node.geometry.dispose();
           for (const material of [node.material].flat()) material.dispose();
         }
@@ -112,17 +124,22 @@ export async function loadBuildingScene(
   exterior.add(...scene.children);
   scene.add(exterior);
 
-  if (spec.hiddenExteriorPrefixes?.length) {
-    exterior.traverse((node) => {
-      if (
-        spec.hiddenExteriorPrefixes?.some((prefix) =>
-          node.name.startsWith(prefix),
-        )
-      ) {
-        node.visible = false;
+  const cut = spec.cutaway
+    ? new THREE.Plane(new THREE.Vector3(0, -1, 0), spec.cutaway.roofY)
+    : undefined;
+  renderer.localClippingEnabled = !!cut;
+  exterior.traverse((node) => {
+    // GLTFLoader sanitizes spaces in node.name but keeps the original here.
+    const name = node.userData.name ?? node.name;
+    if (spec.hiddenExteriorPrefixes?.some((prefix) => name.startsWith(prefix))) {
+      node.visible = false;
+    }
+    if (cut && isMesh(node)) {
+      for (const material of [node.material].flat()) {
+        material.clippingPlanes = [cut];
       }
-    });
-  }
+    }
+  });
 
   const sun = new THREE.DirectionalLight(0xfff6e5, 2.1);
   sun.position.set(80, 110, 60);
@@ -137,7 +154,10 @@ export async function loadBuildingScene(
     return { name, marker, glow };
   });
 
+  let activeFloorId: string | null = null;
+  let selectedSpots = options.spotIds ?? options.spotId;
   function setSpot(spotIds?: string | readonly string[]) {
+    selectedSpots = spotIds;
     const requested =
       typeof spotIds === "string" ? [spotIds] : (spotIds ?? []);
     const matched = markerObjects.filter((entry) =>
@@ -146,16 +166,15 @@ export async function loadBuildingScene(
     const active = matched.length > 0 ? matched : markerObjects.slice(0, 1);
     const activeSet = new Set(active.map((entry) => entry.name));
     for (const entry of markerObjects) {
-      const isActive = activeSet.has(entry.name);
+      const isActive = !activeFloorId && activeSet.has(entry.name);
       entry.marker.visible = isActive;
       entry.glow.intensity = isActive ? 125 : 0;
     }
   }
-  setSpot(options.spotIds ?? options.spotId);
+  setSpot(selectedSpots);
 
   const floorSpecs = new Map(spec.floors.map((f) => [f.id, f]));
   const loadedFloors = new Map<string, ReturnType<typeof createBuildingFloor>>();
-  let activeFloorId: string | null = null;
 
   const baseHalfHeight = options.cameraHalfHeight ?? spec.baseHalfHeight;
   const aspect = bufferWidth / Math.max(1, bufferHeight);
@@ -180,9 +199,7 @@ export async function loadBuildingScene(
     centerYRatio = options.initialCenterYRatio ?? 0.5,
     frameScale = options.initialScale ?? 1;
 
-  function activeTarget() {
-    return activeFloorId ? floorTarget : exteriorTarget;
-  }
+  const target = exteriorTarget.clone();
 
   function applyFrustum() {
     const safeScale = Math.max(0.1, frameScale);
@@ -202,7 +219,6 @@ export async function loadBuildingScene(
 
   function draw() {
     if (signal.aborted) return;
-    const target = activeTarget();
     const radius = 200 * Math.cos(elevation);
     camera.position.set(
       target.x + radius * Math.cos(yaw),
@@ -215,17 +231,60 @@ export async function loadBuildingScene(
     gl.endFrameEXP();
   }
 
-  function reset() {
-    if (activeFloorId) {
-      yaw = Math.PI / 2;
-      elevation = 1.24;
-      zoom = spec.floorZoom ?? 1.32;
-    } else {
-      yaw = spec.exteriorYaw;
-      elevation = spec.exteriorElevation;
-      zoom = 1;
+  let frame: number | undefined;
+  let displayedFloor: string | null = null;
+  function displayFloor(id: string | null) {
+    if (displayedFloor === id) return;
+    displayedFloor = id;
+    for (const [key, plan] of loadedFloors) plan.floor.visible = key === id;
+  }
+
+  function stopAnimation() {
+    if (frame !== undefined) cancelAnimationFrame(frame);
+    frame = undefined;
+  }
+  signal.addEventListener("abort", stopAnimation, { once: true });
+
+  function positionView(animate: boolean, keepOrbit = false) {
+    stopAnimation();
+    const section = activeFloorId ? floorSpecs.get(activeFloorId)?.section : undefined;
+    const endTarget = activeFloorId ? floorTarget.clone() : exteriorTarget;
+    if (section) endTarget.y = section.y;
+    const endY = section?.y ?? spec.cutaway?.roofY ?? 0;
+    const endYaw = activeFloorId && !section ? Math.PI / 2 : spec.exteriorYaw;
+    const endElevation = activeFloorId ? (section ? 0.98 : 1.24) : spec.exteriorElevation;
+    const endZoom = activeFloorId ? spec.floorZoom ?? 1.32 : 1;
+    const start = { yaw, elevation, zoom, y: cut?.constant ?? 0, target: target.clone() };
+    const delta = endYaw - yaw;
+    const turn = Math.atan2(Math.sin(delta), Math.cos(delta));
+    const duration = keepOrbit ? 320 : 760;
+    const started = performance.now();
+    function tick() {
+      if (signal.aborted) return;
+      const progress = animate && !options.reduceMotion?.()
+        ? Math.min(1, (performance.now() - started) / duration)
+        : 1;
+      const t = progress * progress * (3 - 2 * progress);
+      if (!keepOrbit) {
+        yaw = start.yaw + turn * t;
+        elevation = THREE.MathUtils.lerp(start.elevation, endElevation, t);
+        zoom = THREE.MathUtils.lerp(start.zoom, endZoom, t);
+      }
+      target.lerpVectors(start.target, endTarget, t);
+      if (cut) cut.constant = THREE.MathUtils.lerp(start.y, endY, t);
+      // Keep the lower plan underneath until the facade reaches the next slab.
+      // On exit, leave the interior in place until the roof covers it.
+      if (progress === 1 || (section && cut && cut.constant >= section.y)) {
+        displayFloor(activeFloorId);
+      }
+      draw();
+      frame = progress < 1 ? requestAnimationFrame(tick) : undefined;
     }
-    draw();
+    tick();
+  }
+
+  function reset() {
+    positionView(false);
   }
 
   reset();
@@ -237,11 +296,11 @@ export async function loadBuildingScene(
       draw();
     },
     showFloor(floorId: string | null, room?: string) {
+      const previous = activeFloorId && floorSpecs.get(activeFloorId)?.section;
       activeFloorId = floorId;
-      exterior.visible = floorId === null;
-      for (const [id, plan] of loadedFloors) {
-        plan.floor.visible = id === floorId;
-      }
+      const section = floorId ? floorSpecs.get(floorId)?.section : undefined;
+      exterior.visible = floorId === null || !!section;
+      setSpot(selectedSpots);
       if (floorId !== null) {
         const floorSpec = floorSpecs.get(floorId);
         if (floorSpec) {
@@ -250,14 +309,18 @@ export async function loadBuildingScene(
             plan = createBuildingFloor(floorSpec.floorName, floorSpec.units, {
               featuredRooms: floorSpec.featuredRooms,
             });
+            if (section && spec.cutaway) {
+              plan.floor.position.y = section.y;
+              addSectionDetails(plan.floor, spec.cutaway.slab, section.beacon);
+            }
             loadedFloors.set(floorId, plan);
+            plan.floor.visible = false;
             scene.add(plan.floor);
           }
-          plan.floor.visible = true;
           plan.highlight(room);
         }
       }
-      reset();
+      positionView(!!cut, !!previous && !!section);
     },
     pickRoom(x: number, y: number): string | undefined {
       if (!activeFloorId) return;
@@ -284,6 +347,7 @@ export async function loadBuildingScene(
       draw();
     },
     move(dx: number, dy: number, factor = 1) {
+      if (frame !== undefined) positionView(false, true);
       yaw += dx;
       elevation = THREE.MathUtils.clamp(elevation + dy, 0.22, 1.56);
       zoom = THREE.MathUtils.clamp(zoom * factor, minZoom, maxZoom);

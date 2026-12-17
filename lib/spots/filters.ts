@@ -4,7 +4,77 @@ import type {
   ScheduleEvaluation,
   SpotFilters,
   StudySpot,
+  StudyVibe,
 } from "./types";
+
+const CLASSIC_HUB_BUILDING_IDS = new Set(["main-library", "msu-union"]);
+
+function matchesVibe(
+  spot: StudySpot,
+  vibe: StudyVibe | "all",
+  includeUnknown: boolean,
+): boolean {
+  if (vibe === "all") return true;
+
+  switch (vibe) {
+    case "lock_in": {
+      const quietEnough =
+        spot.typicalNoise === "silent" ||
+        spot.typicalNoise === "quiet" ||
+        (includeUnknown && spot.typicalNoise === "unknown");
+      const focusedSetting =
+        spot.privacy === "private" ||
+        spot.privacy === "semi_private" ||
+        spot.groupSuitability === "individual_only" ||
+        spot.spotType === "library_floor" ||
+        (includeUnknown &&
+          (spot.privacy === "unknown" || spot.groupSuitability === "unknown"));
+      return quietEnough && focusedSetting;
+    }
+
+    case "casual_study": {
+      if (spot.spotType === "cafe_area") {
+        return spot.typicalNoise !== "loud";
+      }
+      const casualType =
+        spot.spotType === "lounge" ||
+        spot.spotType === "library_floor" ||
+        (includeUnknown && spot.spotType === "unknown");
+      const casualNoise =
+        spot.typicalNoise === "quiet" ||
+        spot.typicalNoise === "conversational" ||
+        (includeUnknown && spot.typicalNoise === "unknown");
+      const casualPrivacy =
+        spot.privacy === "open" ||
+        spot.privacy === "shared" ||
+        (includeUnknown && spot.privacy === "unknown");
+      return casualType && casualNoise && casualPrivacy;
+    }
+
+    case "group_work": {
+      if (spot.postedQuietRule === "silent_zone") {
+        return false;
+      }
+      return (
+        spot.groupSuitability === "small_group_friendly" ||
+        spot.groupSuitability === "larger_group_friendly" ||
+        spot.groupSuitability === "mixed" ||
+        (spot.spotType === "study_room" &&
+          (spot.typicalNoise === "conversational" ||
+            (includeUnknown && spot.typicalNoise === "unknown"))) ||
+        (includeUnknown && spot.groupSuitability === "unknown")
+      );
+    }
+
+    case "somewhere_new": {
+      return (
+        spot.spotType === "outdoor" ||
+        (!CLASSIC_HUB_BUILDING_IDS.has(spot.buildingId) &&
+          (spot.buildingId !== "" || includeUnknown))
+      );
+    }
+  }
+}
 
 function matchesExactOrUnknown<T extends string>(
   selected: T | "all",
@@ -71,6 +141,8 @@ export function filterSpots(
 ): StudySpot[] {
   return spots.filter((spot) => {
     if (!matchesSearch(spot, filters.searchQuery)) return false;
+
+    if (!matchesVibe(spot, filters.vibe, filters.includeUnknown)) return false;
 
     if (
       filters.campusArea !== "all" &&
@@ -165,6 +237,7 @@ export function filterSpots(
 
 export function countActiveFilters(filters: SpotFilters): number {
   let count = 0;
+  if (filters.vibe !== "all") count += 1;
   if (filters.campusArea !== "all") count += 1;
   if (filters.spotType !== "all") count += 1;
   if (filters.noise !== "all") count += 1;

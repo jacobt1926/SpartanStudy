@@ -14,10 +14,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type {
   CurrentConditionSummary,
   HoursFilter,
+  SpotPhoto,
   StudySpot,
 } from "@/lib/spots/types";
 import { useAccessibilityPreferences } from "../hooks/useAccessibilityPreferences";
 import { COLORS, RADII, SPACING, TYPE } from "../theme";
+import { getBuildingModelForSpots } from "./buildingModels";
 import { SpotThumbnail } from "./SpotPhotoGallery";
 import type { SpotGroup } from "@/lib/spots/buildings";
 
@@ -153,17 +155,34 @@ export function SpotListView({
         if (byBuilding) {
           const group = groups[index];
           const count = group.matches.length;
+          const model = getBuildingModelForSpots(
+            group.spots.map((entry) => entry.id),
+          );
+          const buildingLabel =
+            spot.spotType === "outdoor" ? spot.name : spot.buildingName;
+          const buildingThumbnailPhoto: SpotPhoto = model
+            ? {
+                asset: model.poster,
+                alt: `${model.title} model`,
+                caption: model.title,
+                status: "verified",
+              }
+            : {
+                alt: `${buildingLabel} placeholder image`,
+                caption: "",
+                status: "placeholder",
+              };
           return (
             <Pressable accessibilityRole="button" onPress={() => onOpenGroup(group)}
               style={({ pressed }) => [styles.card, styles.cardHeader, pressed && { opacity: 0.75 }]}>
-              <SpotThumbnail spot={spot} size={84} />
+              <SpotThumbnail photo={buildingThumbnailPhoto} size={84} />
               <View style={styles.cardHeaderText}>
                 <Text
                   style={styles.buildingTitle}
                   numberOfLines={2}
                   ellipsizeMode="tail"
                 >
-                  {spot.spotType === "outdoor" ? spot.name : spot.buildingName}
+                  {buildingLabel}
                 </Text>
                 <Text
                   style={{ color: COLORS.brandGlow }}

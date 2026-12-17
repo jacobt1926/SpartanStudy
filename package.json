@@ -7,7 +7,7 @@
     "ios": "bun run --cwd mobile ios",
     "android": "bun run --cwd mobile android",
     "typecheck": "bun run --cwd mobile typecheck",
-    "test": "bun test lib/spots/__tests__/spots.test.ts",
+    "test": "bun test lib/spots/__tests__",
     "publish:preview": "bun run --cwd mobile publish:preview",
     "publish:ios": "bun run --cwd mobile publish:ios",
     "validate:workflow": "bun run --cwd mobile validate:workflow"

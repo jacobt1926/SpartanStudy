@@ -1,9 +1,14 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 import {
   Alert,
   Animated,
   Easing,
-  Image,
   Platform,
   Pressable,
   StyleSheet,
@@ -29,6 +34,10 @@ import { useAccessibilityPreferences } from "../hooks/useAccessibilityPreference
 import { COLORS, RADII } from "../theme";
 import { getSheetPeekVisibleHeight } from "./SpotBottomSheet";
 
+export type CampusMapViewHandle = {
+  resetCampus: () => void;
+};
+
 type CampusMapViewProps = {
   groups: SpotGroup[];
   selectedGroupId: string | null;
@@ -37,6 +46,7 @@ type CampusMapViewProps = {
   blurTargetRef?: React.RefObject<React.ComponentRef<typeof View> | null>;
   hideMapControls?: boolean;
   onSelectGroup: (group: SpotGroup | null) => void;
+  onMapPress?: () => void;
 };
 
 const MSU_INITIAL_REGION: Region = {
@@ -64,7 +74,6 @@ const LABEL_HIDE_LONGITUDE_DELTA = 0.015;
 const LABEL_FADE_IN_MS = 260;
 const LABEL_FADE_OUT_MS = 240;
 const IOS_SETTLE_EPSILON = 0.25;
-const BRAND_SYMBOL_LOGO = require("../../assets/brand/SpartanStudy-symbol-on-dark.png");
 
 const IOS_CAMERA_ZOOM_RANGE = {
   minCenterCoordinateDistance: 250,
@@ -290,15 +299,22 @@ function PinLabelMarker({
  * Native map boundary using Apple Maps (iOS) / Google Maps (Android) in Expo Go.
  * Replace this wrapper with `@rnmapbox/maps` when using a custom native dev build.
  */
-export function CampusMapView({
-  groups,
-  selectedGroupId,
-  sheetVisibleHeight,
-  sheetPeekHeight,
-  blurTargetRef,
-  hideMapControls = false,
-  onSelectGroup,
-}: CampusMapViewProps) {
+export const CampusMapView = forwardRef<
+  CampusMapViewHandle,
+  CampusMapViewProps
+>(function CampusMapView(
+  {
+    groups,
+    selectedGroupId,
+    sheetVisibleHeight,
+    sheetPeekHeight,
+    blurTargetRef,
+    hideMapControls = false,
+    onSelectGroup,
+    onMapPress,
+  },
+  ref,
+) {
   const mapRef = useRef<MapView | null>(null);
   const insets = useSafeAreaInsets();
   const { reduceMotion } = useAccessibilityPreferences();
@@ -385,6 +401,10 @@ export function CampusMapView({
     mapRef.current?.animateToRegion(MSU_INITIAL_REGION, 350);
   };
 
+  useImperativeHandle(ref, () => ({
+    resetCampus: handleResetCampus,
+  }));
+
   const handlePressGroup = (
     event: { stopPropagation: () => void },
     group: SpotGroup,
@@ -469,6 +489,7 @@ export function CampusMapView({
           onRegionChange={handleRegionChange}
           onRegionChangeComplete={handleRegionChangeComplete}
           onPress={() => {
+            onMapPress?.();
             if (selectedGroupId !== null) {
               onSelectGroup(null);
             }
@@ -555,22 +576,6 @@ export function CampusMapView({
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Reset map to MSU campus"
-          onPress={handleResetCampus}
-          style={({ pressed }) => [
-            styles.mapActionBtn,
-            pressed && styles.mapActionBtnPressed,
-          ]}
-        >
-          <Image
-            source={BRAND_SYMBOL_LOGO}
-            style={styles.campusResetIcon}
-            resizeMode="contain"
-          />
-        </Pressable>
-
-        <Pressable
-          accessibilityRole="button"
           accessibilityLabel="Center map on my location"
           onPress={handleCenterOnUser}
           style={({ pressed }) => [
@@ -587,7 +592,7 @@ export function CampusMapView({
       </Animated.View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   container: {
@@ -687,9 +692,5 @@ const styles = StyleSheet.create({
   mapActionBtnPressed: {
     opacity: 0.8,
     transform: [{ scale: 0.96 }],
-  },
-  campusResetIcon: {
-    width: 22,
-    height: 22,
   },
 });

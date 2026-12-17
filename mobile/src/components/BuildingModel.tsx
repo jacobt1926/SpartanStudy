@@ -74,8 +74,10 @@ export function BuildingMapOverlay({
 }: BuildingMapOverlayProps) {
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { reduceTransparency, increaseContrast } =
+  const { reduceMotion, reduceTransparency, increaseContrast } =
     useAccessibilityPreferences();
+  const reduceMotionRef = useRef(reduceMotion);
+  reduceMotionRef.current = reduceMotion;
   const [status, setStatus] = useState<"loading" | "ready" | "failed">(
     "loading",
   );
@@ -459,6 +461,7 @@ export function BuildingMapOverlay({
                         model,
                         {
                           spotIds: latestSpotIdsRef.current,
+                          reduceMotion: () => reduceMotionRef.current,
                           transparent: true,
                           cameraHalfHeight,
                           fallbackWidth: canvasWidth,

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DEFAULT_FILTERS } from "@/lib/spots/constants";
 import {
   buildingFloors,
@@ -28,7 +29,7 @@ import {
   getBuildingModelForSpots,
 } from "./buildingModels";
 import type { BuildingModelSpec } from "./buildingScene";
-import { CampusMapView } from "./CampusMapView";
+import { CampusMapView, type CampusMapViewHandle } from "./CampusMapView";
 import { DiscoveryHeader, type DiscoveryViewMode } from "./DiscoveryHeader";
 import { FilterModal } from "./FilterModal";
 import {
@@ -38,11 +39,29 @@ import {
 } from "./SpotBottomSheet";
 import { SpotDetailModal } from "./SpotDetailModal";
 import { SpotListView } from "./SpotListView";
+import {
+  getWelcomeMinimizedVisibleHeight,
+  WelcomeCard,
+} from "./WelcomeCard";
+
+import { updateDeck, type Swipe } from "@/lib/spots/deck";
+import { Shortlist } from "./RecommendationDeck";
+
+type Deck = {
+  spots: StudySpot[];
+  history: Swipe[];
+};
 
 export function StudyExplorerMobile() {
+  const insets = useSafeAreaInsets();
   const nowMs = useCampusClock();
   const initialSpots = useMemo(() => spotRepository.getAllSpots(), []);
 
+  const [deck, setDeck] = useState<Deck | null>(null);
+  const [savedIds, setSavedIds] = useState<string[]>([]);
+  const [reviewing, setReviewing] = useState(false);
+  const deckSpot = deck?.spots[deck.history.length];
+  const finished = Boolean(deck && !deckSpot);
   const [viewMode, setViewMode] = useState<DiscoveryViewMode>("map");
   const [filters, setFilters] = useState<SpotFilters>(DEFAULT_FILTERS);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
@@ -51,6 +70,9 @@ export function StudyExplorerMobile() {
   const [detailSpotId, setDetailSpotId] = useState<string | null>(null);
   const [sheetPeekHeight, setSheetPeekHeight] = useState<number | null>(null);
   const [sheetDetent, setSheetDetent] = useState<SheetDetent>("peek");
+  const [welcomePeekHeight, setWelcomePeekHeight] = useState<number | null>(null);
+  const [isWelcomeExpanded, setIsWelcomeExpanded] = useState(false);
+  const [welcomeCollapseSignal, setWelcomeCollapseSignal] = useState(0);
   const [headerBottom, setHeaderBottom] = useState<number | null>(null);
   const [buildingFloor, setBuildingFloor] = useState<string | null>(null);
   const [showAllBuildingSpots, setShowAllBuildingSpots] = useState(false);
@@ -67,10 +89,14 @@ export function StudyExplorerMobile() {
     ObservationEvent[]
   >([]);
   const mapBlurTargetRef = useRef<React.ComponentRef<typeof View> | null>(null);
+  const campusMapRef = useRef<CampusMapViewHandle | null>(null);
   const prevIsModelActiveRef = useRef(false);
   const lastModelDetentRef = useRef<SheetDetent>("peek");
   const sheetVisibleHeight = useRef(
     new Animated.Value(SHEET_DISMISSED_HEIGHT),
+  ).current;
+  const welcomeVisibleHeight = useRef(
+    new Animated.Value(getWelcomeMinimizedVisibleHeight(insets.bottom)),
   ).current;
 
   useEffect(() => {
@@ -79,6 +105,8 @@ export function StudyExplorerMobile() {
       sheetVisibleHeight.setValue(SHEET_DISMISSED_HEIGHT);
       setDismissingOverlay(null);
       setDismissedModelFromFull(false);
+      setIsSpotSheetDismissing(false);
+      setIsWelcomeExpanded(false);
       prevIsModelActiveRef.current = false;
     }
   }, [viewMode, sheetVisibleHeight]);
@@ -114,7 +142,13 @@ export function StudyExplorerMobile() {
     [initialSpots, conditionsById, schedulesById, filters],
   );
 
-  const groups = useMemo(() => groupSpots(initialSpots, filteredSpots), [initialSpots, filteredSpots]);
+  // Keep a saved spot visible while inspecting it without changing the user's filters.
+  const [shortlistSpotId, setShortlistSpotId] = useState<string | null>(null);
+  const mapSpots = useMemo(() => {
+    const extra = initialSpots.find(spot => spot.id === shortlistSpotId);
+    return extra && !filteredSpots.includes(extra) ? [...filteredSpots, extra] : filteredSpots;
+  }, [initialSpots, filteredSpots, shortlistSpotId]);
+  const groups = useMemo(() => groupSpots(initialSpots, mapSpots), [initialSpots, mapSpots]);
   const building = groups.find((group) => group.id === buildingId);
   useEffect(() => {
     if (!building) {
@@ -123,12 +157,23 @@ export function StudyExplorerMobile() {
       setShowAllBuildingSpots(false);
     }
   }, [building]);
+  const resolveSpotModelFloorId = (
+    spot: StudySpot | null | undefined,
+    fallbackModel?: BuildingModelSpec,
+  ) => {
+    if (!spot) return null;
+    const model = getBuildingModelForSpot(spot.id) ?? fallbackModel;
+    return getBuildingFloorIdForSpotFloor(model, floorName(spot));
+  };
   const selectGroup = (group: SpotGroup | null) => {
+    setDeck(null);
+    setShortlistSpotId(null);
+    const singleSpot = group?.spots.length === 1 ? group.anchor : null;
     setBuildingId(group && group.spots.length > 1 ? group.id : null);
-    setSelectedSpotId(group?.spots.length === 1 ? group.anchor.id : null);
+    setSelectedSpotId(singleSpot ? singleSpot.id : null);
     setBuildingFloor(null);
     setShowAllBuildingSpots(false);
-    setSpotModelFloorId(null);
+    setSpotModelFloorId(resolveSpotModelFloorId(singleSpot));
   };
 
   const activeFilterCount = useMemo(
@@ -136,7 +181,7 @@ export function StudyExplorerMobile() {
     [filters],
   );
 
-  const visibleSelectedSpotId = filteredSpots.some(
+  const visibleSelectedSpotId = mapSpots.some(
     (spot) => spot.id === selectedSpotId,
   )
     ? selectedSpotId
@@ -148,9 +193,10 @@ export function StudyExplorerMobile() {
       : null;
 
   const selectedSpot =
+    deckSpot ??
     buildingSpot ??
     building?.matches[0] ??
-    filteredSpots.find((spot) => spot.id === visibleSelectedSpotId) ??
+    mapSpots.find((spot) => spot.id === visibleSelectedSpotId) ??
     null;
   const selectedCondition = selectedSpot
     ? conditionsById.get(selectedSpot.id)
@@ -158,6 +204,31 @@ export function StudyExplorerMobile() {
   const selectedSchedule = selectedSpot
     ? schedulesById.get(selectedSpot.id)
     : undefined;
+
+  const hasActiveSpotEntry = Boolean(
+    selectedSpot && selectedCondition && selectedSchedule,
+  );
+  const [wasSpotEntryActive, setWasSpotEntryActive] =
+    useState(hasActiveSpotEntry);
+  const [isSpotSheetDismissing, setIsSpotSheetDismissing] = useState(false);
+
+  if (hasActiveSpotEntry !== wasSpotEntryActive) {
+    setWasSpotEntryActive(hasActiveSpotEntry);
+    if (hasActiveSpotEntry) {
+      setIsSpotSheetDismissing(false);
+    } else if (viewMode === "map") {
+      setIsSpotSheetDismissing(true);
+    }
+  }
+
+  const showWelcomeCard =
+    viewMode === "map" && !hasActiveSpotEntry && !isSpotSheetDismissing;
+
+  useEffect(() => {
+    if (!showWelcomeCard) {
+      setIsWelcomeExpanded(false);
+    }
+  }, [showWelcomeCard]);
 
   const isBuildingMenu = Boolean(building && !buildingSpot);
   const selectedModel =
@@ -271,21 +342,43 @@ export function StudyExplorerMobile() {
   };
 
   const handleShowOnMap = (spotId: string) => {
+    setDeck(null);
+    setReviewing(false);
+    setShortlistSpotId(reviewing || finished ? spotId : null);
+    const spot = initialSpots.find((entry) => entry.id === spotId);
     setBuildingId(null);
     setBuildingFloor(null);
     setShowAllBuildingSpots(false);
-    setSpotModelFloorId(null);
+    setSpotModelFloorId(resolveSpotModelFloorId(spot));
     setDetailSpotId(null);
     setSelectedSpotId(spotId);
     setViewMode("map");
   };
 
   const handleOpenBuildingSpot = (spotId: string) => {
-    setSpotModelFloorId(
-      getBuildingFloorIdForSpotFloor(selectedModel, effectiveBuildingFloor),
-    );
+    const spot =
+      building?.spots.find((entry) => entry.id === spotId) ??
+      initialSpots.find((entry) => entry.id === spotId);
+    setSpotModelFloorId(resolveSpotModelFloorId(spot, selectedModel));
     setSelectedSpotId(spotId);
   };
+
+  const startDeck = () => {
+    if (!filteredSpots.length) return;
+    selectGroup(null);
+    setDeck({ spots: filteredSpots, history: [] });
+    setSpotModelFloorId(resolveSpotModelFloorId(filteredSpots[0]));
+  };
+
+  const moveDeck = (action: "undo" | { id: string; save: boolean }) => {
+    if (!deck) return;
+    const next = updateDeck(deck.history, savedIds, action);
+    setSavedIds(next.savedIds);
+    setDeck({ ...deck, history: next.history });
+    setSpotModelFloorId(resolveSpotModelFloorId(deck.spots[next.history.length]));
+  };
+
+  const undoSwipe = () => moveDeck("undo");
 
   const handleCloseSheet = () => {
     if (isModelActive && sheetDetent === "full") {
@@ -297,26 +390,44 @@ export function StudyExplorerMobile() {
   return (
     <View style={styles.shell}>
       <DiscoveryHeader
-        searchQuery={filters.searchQuery}
-        onSearchChange={(searchQuery) =>
-          setFilters((prev) => ({ ...prev, searchQuery }))
-        }
         viewMode={viewMode}
-        onViewModeChange={setViewMode}
-        activeFilterCount={activeFilterCount}
-        onOpenFilters={() => setIsFilterOpen(true)}
+        onViewModeChange={(mode) => {
+          if (mode !== "map") {
+            setDeck(null);
+            setShortlistSpotId(null);
+          }
+          setViewMode(mode);
+        }}
         onHeaderBottomChange={setHeaderBottom}
+        onLogoPress={
+          viewMode === "map"
+            ? () => campusMapRef.current?.resetCampus()
+            : undefined
+        }
       />
 
       {viewMode === "map" ? (
         <CampusMapView
+          ref={campusMapRef}
           groups={groups}
           selectedGroupId={selectedSpot ? groupId(selectedSpot) : null}
-          sheetVisibleHeight={sheetVisibleHeight}
-          sheetPeekHeight={sheetPeekHeight}
+          sheetVisibleHeight={
+            showWelcomeCard ? welcomeVisibleHeight : sheetVisibleHeight
+          }
+          sheetPeekHeight={
+            showWelcomeCard
+              ? (welcomePeekHeight ??
+                getWelcomeMinimizedVisibleHeight(insets.bottom))
+              : sheetPeekHeight
+          }
           blurTargetRef={mapBlurTargetRef}
           hideMapControls={Boolean(overlaySpot)}
           onSelectGroup={selectGroup}
+          onMapPress={() => {
+            if (showWelcomeCard && isWelcomeExpanded) {
+              setWelcomeCollapseSignal((n) => n + 1);
+            }
+          }}
         />
       ) : (
         <SpotListView
@@ -364,6 +475,14 @@ export function StudyExplorerMobile() {
 
       {viewMode === "map" && (
         <SpotBottomSheet
+          deck={deck && deckSpot ? {
+            index: deck.history.length,
+            total: deck.spots.length,
+            saved: savedIds.length,
+            onChoose: save => moveDeck({ id: deckSpot.id, save }),
+            onUndo: undoSwipe,
+            onReview: () => setReviewing(true),
+          } : undefined}
           building={buildingSpot ? undefined : building}
           buildingFloor={effectiveBuildingFloor}
           onBuildingFloorChange={setBuildingFloor}
@@ -372,7 +491,14 @@ export function StudyExplorerMobile() {
           schedules={schedulesById}
           nowMs={nowMs}
           onOpenSpot={handleOpenBuildingSpot}
-          onBack={buildingSpot ? () => setSelectedSpotId(null) : undefined}
+          onBack={
+            buildingSpot
+              ? () => {
+                  setSelectedSpotId(null);
+                  setSpotModelFloorId(null);
+                }
+              : undefined
+          }
           spot={selectedSpot}
           condition={selectedCondition}
           schedule={selectedSchedule}
@@ -383,9 +509,43 @@ export function StudyExplorerMobile() {
           onDismissComplete={() => {
             setDismissingOverlay(null);
             setDismissedModelFromFull(false);
+            setIsSpotSheetDismissing(false);
           }}
           onAddObservation={handleAddObservation}
           onClose={handleCloseSheet}
+        />
+      )}
+
+      {showWelcomeCard && (
+        <WelcomeCard
+          filters={filters}
+          matchCount={filteredSpots.length}
+          activeFilterCount={activeFilterCount}
+          headerBottom={headerBottom}
+          visibleHeight={welcomeVisibleHeight}
+          collapseSignal={welcomeCollapseSignal}
+          onChangeFilters={setFilters}
+          onOpenAllFilters={() => setIsFilterOpen(true)}
+          onStartDeck={startDeck}
+          savedCount={savedIds.length}
+          onReview={() => setReviewing(true)}
+          onPeekHeightChange={setWelcomePeekHeight}
+          onExpandedChange={setIsWelcomeExpanded}
+        />
+      )}
+
+      {(reviewing || finished) && (
+        <Shortlist
+          spots={initialSpots.filter(spot => savedIds.includes(spot.id))}
+          finished={finished}
+          onOpen={handleShowOnMap}
+          onRemove={id => setSavedIds(savedIds.filter(saved => saved !== id))}
+          onRestart={startDeck}
+          onUndo={undoSwipe}
+          onClose={() => {
+            setReviewing(false);
+            if (finished) setDeck(null);
+          }}
         />
       )}
 

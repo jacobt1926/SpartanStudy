@@ -237,8 +237,15 @@ export type OccupancyFilter = "any" | "empty_or_low" | "up_to_moderate";
 
 export type HoursFilter = "all" | "open" | "closed";
 
+export type StudyVibe =
+  | "lock_in"
+  | "casual_study"
+  | "group_work"
+  | "somewhere_new";
+
 export type SpotFilters = {
   searchQuery: string;
+  vibe: StudyVibe | "all";
   campusArea: CampusArea | "all";
   spotType: SpotType | "all";
   noise: NoiseLevel | "all";

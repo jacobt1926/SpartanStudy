@@ -109,13 +109,23 @@ function SpotImageFrame({
 
 export function SpotThumbnail({
   spot,
+  photo,
   size = 64,
 }: {
-  spot: Pick<StudySpot, "name" | "photos">;
+  spot?: Pick<StudySpot, "name" | "photos">;
+  photo?: SpotPhoto;
   size?: number;
 }) {
   const { increaseContrast } = useAccessibilityPreferences();
-  const primaryPhoto = selectPrimaryPhoto(spot);
+  const primaryPhoto =
+    photo ??
+    (spot
+      ? selectPrimaryPhoto(spot)
+      : {
+          alt: "Placeholder image",
+          caption: "",
+          status: "placeholder" as const,
+        });
   const borderColor = increaseContrast
     ? COLORS.separatorHighContrast
     : COLORS.borderSubtle;
