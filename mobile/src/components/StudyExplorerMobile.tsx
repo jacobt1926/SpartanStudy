@@ -44,12 +44,13 @@ import {
   WelcomeCard,
 } from "./WelcomeCard";
 
-import { updateDeck, type Swipe } from "@/lib/spots/deck";
+import { toggleBookmark, updateDeck, type DeckPosition } from "@/lib/spots/deck";
 import { Shortlist } from "./RecommendationDeck";
 
-type Deck = {
+import { openDirectionsToSpot } from "../utils/spotFormatting";
+
+type Deck = DeckPosition & {
   spots: StudySpot[];
-  history: Swipe[];
 };
 
 export function StudyExplorerMobile() {
@@ -60,7 +61,7 @@ export function StudyExplorerMobile() {
   const [deck, setDeck] = useState<Deck | null>(null);
   const [savedIds, setSavedIds] = useState<string[]>([]);
   const [reviewing, setReviewing] = useState(false);
-  const deckSpot = deck?.spots[deck.history.length];
+  const deckSpot = deck?.spots[deck.index];
   const finished = Boolean(deck && !deckSpot);
   const [viewMode, setViewMode] = useState<DiscoveryViewMode>("map");
   const [filters, setFilters] = useState<SpotFilters>(DEFAULT_FILTERS);
@@ -363,19 +364,22 @@ export function StudyExplorerMobile() {
     setSelectedSpotId(spotId);
   };
 
-  const startDeck = () => {
-    if (!filteredSpots.length) return;
+  const startDeck = (overrideFilters?: SpotFilters) => {
+    const targetSpots = overrideFilters
+      ? filterSpots(initialSpots, conditionsById, schedulesById, overrideFilters)
+      : filteredSpots;
+    if (!targetSpots.length) return;
     selectGroup(null);
-    setDeck({ spots: filteredSpots, history: [] });
-    setSpotModelFloorId(resolveSpotModelFloorId(filteredSpots[0]));
+    setDeck({ spots: targetSpots, index: 0, navigating: false });
+    setSpotModelFloorId(resolveSpotModelFloorId(targetSpots[0]));
   };
 
-  const moveDeck = (action: "undo" | { id: string; save: boolean }) => {
+  const moveDeck = (action: "go" | "skip" | "undo") => {
     if (!deck) return;
-    const next = updateDeck(deck.history, savedIds, action);
-    setSavedIds(next.savedIds);
-    setDeck({ ...deck, history: next.history });
-    setSpotModelFloorId(resolveSpotModelFloorId(deck.spots[next.history.length]));
+    const next = updateDeck(deck, action);
+    setDeck({ ...deck, ...next });
+    setSpotModelFloorId(resolveSpotModelFloorId(deck.spots[next.index]));
+    if (action === "go" && deckSpot) void openDirectionsToSpot(deckSpot);
   };
 
   const undoSwipe = () => moveDeck("undo");
@@ -476,12 +480,13 @@ export function StudyExplorerMobile() {
       {viewMode === "map" && (
         <SpotBottomSheet
           deck={deck && deckSpot ? {
-            index: deck.history.length,
+            index: deck.index,
             total: deck.spots.length,
-            saved: savedIds.length,
-            onChoose: save => moveDeck({ id: deckSpot.id, save }),
+            bookmarked: savedIds.includes(deckSpot.id),
+            navigating: deck.navigating,
+            onBookmark: () => setSavedIds(ids => toggleBookmark(ids, deckSpot.id)),
+            onChoose: go => moveDeck(go ? "go" : "skip"),
             onUndo: undoSwipe,
-            onReview: () => setReviewing(true),
           } : undefined}
           building={buildingSpot ? undefined : building}
           buildingFloor={effectiveBuildingFloor}
@@ -540,7 +545,11 @@ export function StudyExplorerMobile() {
           finished={finished}
           onOpen={handleShowOnMap}
           onRemove={id => setSavedIds(savedIds.filter(saved => saved !== id))}
-          onRestart={startDeck}
+          onRestart={() => startDeck()}
+          onFilters={() => {
+            setDeck(null);
+            setIsFilterOpen(true);
+          }}
           onUndo={undoSwipe}
           onClose={() => {
             setReviewing(false);

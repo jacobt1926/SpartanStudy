@@ -29,6 +29,15 @@ describe("building discovery", () => {
       ]),
       ["2nd floor", "3rd floor"],
     );
+    assert.deepEqual(
+      buildingFloors([
+        { ...studyspots[0], floorLabel: "2nd floor" },
+        { ...studyspots[0], floorLabel: "Ground floor" },
+        { ...studyspots[0], floorLabel: "1st floor (East Wing)" },
+        { ...studyspots[0], floorLabel: "Lower level" },
+      ]),
+      ["Lower level", "Ground floor", "1st floor", "2nd floor"],
+    );
   });
 
   it("keeps outdoor spots separate even with a shared building ID", () => {

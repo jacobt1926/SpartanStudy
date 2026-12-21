@@ -30,8 +30,21 @@ export function floorName(spot: StudySpot) {
   return spot.floorLabel.replace(/\s+\([^)]*\)$/, "");
 }
 
+/** Maps a normalized floor label to a sortable vertical rank (lower levels < ground < numbered floors). */
+function floorRank(label: string): number {
+  const normalized = label.trim().toLowerCase();
+  if (normalized.includes("lower") || normalized.includes("basement")) return -1;
+  if (normalized === "ground" || normalized.startsWith("ground ")) return 0;
+  const match = normalized.match(/^(\d+)(?:st|nd|rd|th)?\b/);
+  if (match) return Number(match[1]);
+  return Number.POSITIVE_INFINITY;
+}
+
 export function buildingFloors(spots: readonly StudySpot[]) {
-  return [...new Set(spots.map(floorName))].sort((left, right) =>
-    left.localeCompare(right, undefined, { numeric: true }),
-  );
+  return [...new Set(spots.map(floorName))].sort((left, right) => {
+    const leftRank = floorRank(left);
+    const rightRank = floorRank(right);
+    if (leftRank !== rightRank) return leftRank - rightRank;
+    return left.localeCompare(right, undefined, { numeric: true });
+  });
 }

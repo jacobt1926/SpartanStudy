@@ -9,10 +9,11 @@ import { COLORS, RADII, TYPE } from "../theme";
 export type DeckControls = {
   index: number;
   total: number;
-  saved: number;
-  onChoose: (save: boolean) => void;
+  bookmarked: boolean;
+  navigating: boolean;
+  onBookmark: () => void;
+  onChoose: (go: boolean) => void;
   onUndo: () => void;
-  onReview: () => void;
 };
 
 export function useCardSwipe(id: string | null, width: number, reduceMotion: boolean, deck?: DeckControls) {
@@ -24,20 +25,21 @@ export function useCardSwipe(id: string | null, width: number, reduceMotion: boo
     return () => x.stopAnimation();
   }, [id, width, x]);
 
-  function choose(save: boolean) {
+  function choose(go: boolean) {
     if (!deck || committing.current) return;
     committing.current = true;
     Haptics.selectionAsync().catch(() => {});
-    if (reduceMotion) {
-      deck.onChoose(save);
+    if (reduceMotion || go) {
+      x.setValue(0);
+      deck.onChoose(go);
       return;
     }
     Animated.timing(x, {
-      toValue: (save ? 1 : -1) * (width + 48),
+      toValue: -(width + 48),
       duration: 180,
       useNativeDriver: false,
     }).start(({ finished }) => {
-      if (finished) deck.onChoose(save);
+      if (finished) deck.onChoose(go);
     });
   }
 
@@ -53,7 +55,7 @@ export function useCardSwipe(id: string | null, width: number, reduceMotion: boo
     onPanResponderMove: (_, { dx }) => x.setValue(dx),
     onPanResponderRelease: (_, { dx, vx }) => {
       const decision = swipeDecision(dx, vx, width);
-      if (decision) choose(decision === "save");
+      if (decision) choose(decision === "go");
       else reset();
     },
     onPanResponderTerminate: reset,
@@ -70,12 +72,26 @@ export function useCardSwipe(id: string | null, width: number, reduceMotion: boo
 
 export function DeckActions({ deck, choose, x }: {
   deck: DeckControls;
-  choose: (save: boolean) => void;
+  choose: (go: boolean) => void;
   x: Animated.Value;
 }) {
-  const highlight = (save: boolean) => x.interpolate({
-    inputRange: save ? [0, 80] : [-80, 0],
-    outputRange: save ? [COLORS.accentTint, COLORS.accentStrong] : ["#963234", COLORS.redTint],
+  if (deck.navigating) {
+    return (
+      <View style={styles.row}>
+        <Pressable accessibilityRole="button" onPress={() => deck.onChoose(false)} style={[styles.action, styles.button]}>
+          <Text style={styles.label}>Find another spot</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Reopen walking directions in Maps"
+          onPress={() => deck.onChoose(true)} style={[styles.button, styles.maps]}>
+          <Ionicons name="navigate" size={16} color={COLORS.statusOpenText} />
+          <Text style={styles.label}>Maps</Text>
+        </Pressable>
+      </View>
+    );
+  }
+  const highlight = (go: boolean) => x.interpolate({
+    inputRange: go ? [0, 80] : [-80, 0],
+    outputRange: go ? [COLORS.accentTint, COLORS.accentStrong] : ["#963234", COLORS.redTint],
     extrapolate: "clamp",
   });
   return (
@@ -92,26 +108,26 @@ export function DeckActions({ deck, choose, x }: {
       </Animated.View>
       <Text accessibilityLiveRegion="polite" style={styles.meta}>{deck.index + 1}/{deck.total}</Text>
       <Animated.View style={[styles.action, { backgroundColor: highlight(true) }]}>
-        <Pressable accessibilityRole="button" onPress={() => choose(true)} style={styles.button}>
-          <Text style={styles.label}>Save</Text>
-          <Ionicons name="arrow-forward" size={16} color={COLORS.statusOpenText} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Let’s go, open walking directions in Maps" onPress={() => choose(true)} style={styles.button}>
+          <Text style={styles.label}>Let’s go</Text>
+          <Ionicons name="navigate" size={16} color={COLORS.statusOpenText} />
         </Pressable>
       </Animated.View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Review ${deck.saved} saved spots`}
-        onPress={deck.onReview} style={styles.icon}>
-        <Ionicons name={deck.saved ? "bookmark" : "bookmark-outline"} size={18} color={COLORS.brandGlow} />
-        <Text style={styles.meta}>{deck.saved}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel={deck.bookmarked ? "Remove bookmark" : "Bookmark spot"}
+        accessibilityState={{ selected: deck.bookmarked }} onPress={deck.onBookmark} style={styles.icon}>
+        <Ionicons name={deck.bookmarked ? "bookmark" : "bookmark-outline"} size={21} color={COLORS.brandGlow} />
       </Pressable>
     </View>
   );
 }
 
-export function Shortlist({ spots, finished, onClose, onOpen, onRemove, onRestart, onUndo }: {
+export function Shortlist({ spots, finished, onClose, onOpen, onRemove, onRestart, onFilters, onUndo }: {
   spots: StudySpot[];
   finished: boolean;
   onClose: () => void;
   onOpen: (id: string) => void;
   onRemove: (id: string) => void;
+  onFilters: () => void;
   onRestart: () => void;
   onUndo: () => void;
 }) {
@@ -119,8 +135,8 @@ export function Shortlist({ spots, finished, onClose, onOpen, onRemove, onRestar
     <Modal transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.scrim}>
         <View style={styles.panel}>
-          <Text style={styles.title}>{finished ? "All spots reviewed" : "Your shortlist"}</Text>
-          <Text style={styles.meta}>{spots.length ? "Saved this session · Tap a spot to open it on the map." : "Swipe right to save a spot here."}</Text>
+          <Text style={styles.title}>{finished ? "You’ve seen every match" : "Your shortlist"}</Text>
+          <Text style={styles.meta}>{finished && !spots.length ? "Browse again or change your filters to see other spots." : spots.length ? "Saved this session · Tap a spot to open it on the map." : "Tap the bookmark on a card to save it for this session."}</Text>
           <ScrollView>
             {spots.map(spot => (
               <View key={spot.id} style={[styles.row, styles.item]}>
@@ -140,9 +156,12 @@ export function Shortlist({ spots, finished, onClose, onOpen, onRemove, onRestar
               <Text style={styles.label}>Undo last</Text>
             </Pressable>
             <Pressable accessibilityRole="button" style={[styles.action, styles.button]} onPress={onRestart}>
-              <Text style={styles.label}>Start over</Text>
+              <Text style={styles.label}>Browse again</Text>
             </Pressable>
           </View>}
+          {finished && <Pressable accessibilityRole="button" style={[styles.button, styles.maps]} onPress={onFilters}>
+            <Text style={styles.label}>Adjust filters</Text>
+          </Pressable>}
           <Pressable accessibilityRole="button" style={styles.button} onPress={onClose}>
             <Text style={styles.label}>{finished ? "Back to map" : "Done"}</Text>
           </Pressable>
@@ -154,7 +173,8 @@ export function Shortlist({ spots, finished, onClose, onOpen, onRemove, onRestar
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: 6, alignItems: "center" },
-  icon: { minHeight: 44, minWidth: 40, flexDirection: "row", gap: 2, alignItems: "center", justifyContent: "center" },
+  maps: { backgroundColor: COLORS.accentTint, paddingHorizontal: 16, borderRadius: RADII.pill },
+  icon: { minHeight: 44, minWidth: 44, flexDirection: "row", gap: 2, alignItems: "center", justifyContent: "center" },
   button: { minHeight: 44, flexDirection: "row", gap: 4, alignItems: "center", justifyContent: "center" },
   action: { flex: 1, borderRadius: RADII.pill, backgroundColor: COLORS.surfaceControl },
   label: { ...TYPE.footnoteEmphasized, color: COLORS.textPrimary },

@@ -26,6 +26,9 @@ import type {
 } from "@/lib/spots/types";
 import { useAccessibilityPreferences } from "../hooks/useAccessibilityPreferences";
 import { COLORS, RADII, SPACING, TYPE } from "../theme";
+import { hasPhotoReference, selectPrimaryPhoto } from "@/lib/spots/photos";
+import { SpotThumbnail } from "./SpotPhotoGallery";
+import { DeckSummary } from "./DeckSummary";
 import { ScheduleBadge, SpotAttributeChips } from "./SpotBadges";
 import { SpotDetailsContent } from "./SpotDetailsContent";
 import type { SpotGroup } from "@/lib/spots/buildings";
@@ -180,7 +183,7 @@ export function SpotBottomSheet({
     deck && !isExpanded ? activeSpotId : null,
     isRegularWidth ? 440 : screenWidth,
     reduceMotion,
-    isExpanded ? undefined : deck,
+    isExpanded || deck?.navigating ? undefined : deck,
   );
   const sheetHeight = Math.round(screenHeight * 0.88);
   const basePeekHeight = getSheetPeekVisibleHeight(insets.bottom);
@@ -722,6 +725,10 @@ export function SpotBottomSheet({
           </Pressable>
 
           <View style={styles.headerRow}>
+            {deck && !isExpanded && !deck.navigating && screenWidth >= 360 &&
+              hasPhotoReference(selectPrimaryPhoto(entry.spot)) && (
+                <SpotThumbnail spot={entry.spot} size={80} />
+              )}
             {onBack && !building && (
               <Pressable
                 accessibilityRole="button"
@@ -770,7 +777,9 @@ export function SpotBottomSheet({
             <View style={styles.footerRow}>
               <View style={styles.badgesRow}>
                 <ScheduleBadge
-                  schedule={entry.schedule}
+                  schedule={deck && entry.schedule.status === "open"
+                    ? { ...entry.schedule, label: entry.schedule.detail }
+                    : entry.schedule}
                   increaseContrast={increaseContrast}
                   compact
                 />
@@ -781,7 +790,12 @@ export function SpotBottomSheet({
               </View>
             </View>
           ) : null}
-          {deck && <DeckActions deck={deck} choose={swipe.choose} x={swipe.x} />}
+          {deck && !isExpanded && (
+            <>
+              <DeckSummary spot={entry.spot} condition={entry.condition} navigating={deck.navigating} />
+              <DeckActions deck={deck} choose={swipe.choose} x={swipe.x} />
+            </>
+          )}
         </Animated.View>
 
         {/* Scrollable details share the unified sheet material */}
@@ -825,6 +839,10 @@ export function SpotBottomSheet({
               onShowAllChange={onShowAllBuildingSpotsChange}
               hideFloorSwitcher={compactBuildingPeek}
             /> : <SpotDetailsContent
+              onDirections={deck ? () => {
+                collapseToPeek();
+                deck.onChoose(true);
+              } : undefined}
               spot={entry.spot}
               condition={entry.condition}
               schedule={entry.schedule}

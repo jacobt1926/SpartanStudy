@@ -42,24 +42,13 @@ export function getAccessibilitySummaryText(spot: StudySpot): string {
 
 export async function openDirectionsToSpot(spot: StudySpot): Promise<void> {
   const [lng, lat] = spot.lngLat;
-  const label = encodeURIComponent(spot.buildingName || spot.name);
-  const url =
-    Platform.OS === "ios"
-      ? `http://maps.apple.com/?daddr=${lat},${lng}&q=${label}&dirflg=w`
-      : `geo:${lat},${lng}?q=${lat},${lng}(${label})`;
-
+  const url = Platform.OS === "ios"
+    ? `https://maps.apple.com/?daddr=${lat},${lng}&dirflg=w`
+    : `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=walking`;
   try {
-    const supported = await Linking.canOpenURL(url);
-    if (!supported) {
-      Alert.alert(
-        "Maps unavailable",
-        `Head to ${spot.buildingName} (${lat.toFixed(5)}, ${lng.toFixed(5)}).`,
-      );
-      return;
-    }
     await Linking.openURL(url);
   } catch {
-    Alert.alert("Unable to open Maps", "Try checking directions in the spot details.");
+    Alert.alert("Maps unavailable", `Head to ${spot.buildingName} (${lat.toFixed(5)}, ${lng.toFixed(5)}).`);
   }
 }
 

@@ -9,6 +9,7 @@ import {
   Alert,
   Animated,
   Easing,
+  Image,
   Platform,
   Pressable,
   StyleSheet,
@@ -66,6 +67,9 @@ const MSU_BOUNDS = {
 
 const BOUNDS_EPSILON = 0.0001;
 const PIN_TARGET_SIZE = 44;
+const PIN_LOGO_SIZE = 32;
+const PIN_LOGO_SELECTED_SIZE = 40;
+const BRAND_PIN_LOGO = require("../../assets/brand/SpartanStudy-symbol-on-dark.png");
 const LABEL_SLOT_WIDTH = 144;
 const LABEL_SLOT_HEIGHT = 40;
 const LABEL_CENTER_OFFSET_Y = PIN_TARGET_SIZE / 2 + LABEL_SLOT_HEIGHT / 2;
@@ -497,7 +501,6 @@ export const CampusMapView = forwardRef<
         >
           {groups.map((group) => {
             const spot = group.anchor;
-            const multiple = group.spots.length > 1;
             const [lng, lat] = spot.lngLat;
             const isSelected = group.id === selectedGroupId;
 
@@ -514,25 +517,19 @@ export const CampusMapView = forwardRef<
               >
                 <View
                   style={[
-                    styles.countPin,
-                    !multiple && styles.singlePin,
-                    isSelected && styles.activePin,
+                    styles.pinLogoWrap,
+                    isSelected && styles.pinLogoWrapSelected,
                   ]}
                 >
-                  {multiple ? (
-                    <Text
-                      maxFontSizeMultiplier={1.3}
-                      style={[styles.count, isSelected && styles.activeText]}
-                    >
-                      {group.matches.length}
-                    </Text>
-                  ) : (
-                    <Ionicons
-                      name={spot.spotType === "outdoor" ? "leaf" : "book"}
-                      size={16}
-                      color={isSelected ? COLORS.brandInkOnAccent : COLORS.white}
-                    />
-                  )}
+                  <Image
+                    source={BRAND_PIN_LOGO}
+                    style={[
+                      styles.pinLogo,
+                      isSelected && styles.pinLogoSelected,
+                    ]}
+                    resizeMode="contain"
+                    fadeDuration={0}
+                  />
                 </View>
               </CampusMarker>
             );
@@ -600,8 +597,38 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
   },
   pinTarget: { width: PIN_TARGET_SIZE, height: PIN_TARGET_SIZE, alignItems: "center", justifyContent: "center" },
-  count: { fontWeight: "800", color: COLORS.white, fontSize: 16 },
-  activeText: { color: COLORS.brandInkOnAccent },
+  pinLogoWrap: {
+    alignItems: "center",
+    justifyContent: "center",
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOpacity: 0.45,
+        shadowRadius: 4,
+        shadowOffset: { width: 0, height: 2 },
+      },
+      android: { elevation: 5 },
+    }),
+  },
+  pinLogoWrapSelected: {
+    ...Platform.select({
+      ios: {
+        shadowColor: COLORS.brandGlow,
+        shadowOpacity: 0.65,
+        shadowRadius: 8,
+        shadowOffset: { width: 0, height: 0 },
+      },
+      android: { elevation: 8 },
+    }),
+  },
+  pinLogo: {
+    width: PIN_LOGO_SIZE,
+    height: PIN_LOGO_SIZE,
+  },
+  pinLogoSelected: {
+    width: PIN_LOGO_SELECTED_SIZE,
+    height: PIN_LOGO_SELECTED_SIZE,
+  },
   labelSlot: {
     maxWidth: LABEL_SLOT_WIDTH,
     height: LABEL_SLOT_HEIGHT,
@@ -628,28 +655,6 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   selectedLabel: { backgroundColor: COLORS.brandForest, color: COLORS.brandGlow },
-  singlePin: { minWidth: 30, height: 30, paddingHorizontal: 5 },
-  activePin: { backgroundColor: COLORS.brandGlow, borderColor: COLORS.brandForest, minWidth: 40, height: 40 },
-  countPin: {
-    minWidth: 36,
-    paddingHorizontal: 8,
-    borderRadius: 22,
-    borderWidth: 2,
-    borderColor: COLORS.white,
-    backgroundColor: COLORS.brandForest,
-    height: 36,
-    alignItems: "center",
-    justifyContent: "center",
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOpacity: 0.5,
-        shadowRadius: 5,
-        shadowOffset: { width: 0, height: 3 },
-      },
-      android: { elevation: 6 },
-    }),
-  },
   emptyPill: {
     position: "absolute",
     alignSelf: "center",

@@ -222,6 +222,7 @@ export function SpotDetailsContent({
   spot,
   schedule,
   nowMs,
+  onDirections,
   showOnMapButton = false,
   onShowOnMap,
 }: {
@@ -229,6 +230,7 @@ export function SpotDetailsContent({
   condition?: CurrentConditionSummary;
   schedule: ScheduleEvaluation;
   nowMs?: number;
+  onDirections?: () => void;
   showOnMapButton?: boolean;
   onShowOnMap?: () => void;
   onAddObservation?: (event: ObservationEvent) => void;
@@ -271,7 +273,8 @@ export function SpotDetailsContent({
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
               () => {},
             );
-            openDirectionsToSpot(spot);
+            if (onDirections) onDirections();
+            else void openDirectionsToSpot(spot);
           }}
           style={({ pressed }) => [
             styles.primaryBtn,
