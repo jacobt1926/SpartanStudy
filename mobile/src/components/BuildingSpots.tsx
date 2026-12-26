@@ -5,7 +5,7 @@ import { buildingFloors, floorName, type SpotGroup } from "@/lib/spots/buildings
 import type { ScheduleEvaluation } from "@/lib/spots/types";
 import { COLORS, RADII, TYPE } from "../theme";
 import { ScheduleBadge, SpotAttributeChips } from "./SpotBadges";
-import { SpotThumbnail } from "./SpotPhotoGallery";
+import { SpotArtwork } from "./SpotPreview";
 
 type Props = {
   group: SpotGroup;
@@ -122,7 +122,7 @@ export function BuildingSpots({
             ]}
           >
             <View style={styles.topRow}>
-              <SpotThumbnail spot={spot} size={64} />
+              <SpotArtwork spot={spot} size={64} />
               <View style={styles.textCol}>
                 <Text style={styles.name}>{spot.name}</Text>
                 <Text style={styles.location}>{spot.floorLabel}</Text>

@@ -1,3 +1,4 @@
+import { DIGITAL_LAB_HOURS, MAIN_LIBRARY_HOURS } from "./libraryHours";
 import { DEFAULT_TIMEZONE } from "@/lib/spots/constants";
 import { createPlaceholderPhoto } from "@/lib/spots/photos";
 import { CATEGORY_SCHEMA_VERSION, type ObservationEvent, type StudySpot } from "@/lib/spots/types";
@@ -145,10 +146,47 @@ const MINSKOFF_PAVILION_HOURS: StudySpotInput["hours"] = {
   source: "Sample schedule placeholder (verify before publishing)",
 };
 
-/**
- * Sample MSU study spots for Phase 1 prototyping.
- * All entries are marked `sample_unverified` until verified on campus per DEV_SPEC.md section 1 & 13.
- */
+function libraryRoom(code: string, capacity: number, bookingId: number): StudySpot {
+  const isLab = code.startsWith("W201");
+  const hasMonitor = code === "W201K" || code === "W201L";
+  const desk = isLab ? "Digital Scholarship Lab desk on 2 West" : "Circulation Desk on the first floor";
+  const bookingUrl = `https://bookings.lib.msu.edu/space/${bookingId}`;
+  return defineStudySpot({
+    id: `msu-library-${code.toLowerCase()}`,
+    name: `Main Library — Study Room ${code}`,
+    buildingName: "Main Library",
+    campusArea: "Central Campus",
+    floorLabel: isLab ? "2nd floor (West Wing)" : "1st floor (East Wing)",
+    roomOrArea: isLab ? `Digital Scholarship Lab (DSL) · ${code}` : `1 East · ${code}`,
+    spotType: "study_room",
+    lngLat: isLab ? [-84.4828, 42.7309] : [-84.4821, 42.7307],
+    coordinateAccuracy: "building_centroid",
+    description: hasMonitor
+      ? "Share a screen for a group project using the AirMedia monitor in the Digital Scholarship Lab."
+      : isLab ? "A reservable group study space inside the Digital Scholarship Lab."
+      : "A reservable room for larger study groups on 1 East. Reservations are canceled if you arrive more than 15 minutes late.",
+    entranceNote: "Main Library, 366 W. Circle Drive. The map pin marks the building.",
+    indoorDirections: `Check in at the ${desk} before heading to ${code}.`,
+    maxGroupSize: capacity,
+    groupSuitability: capacity >= 5 ? "larger_group_friendly" : "small_group_friendly",
+    access: ["reservation_required", "msu_affiliation_required"],
+    accessDetails: `Show your MSU ID at the ${desk}. Limit of two hours per person per day. Leave when your reservation ends.`,
+    bookingUrl,
+    accessibility: {
+      accessibleSeating: "yes",
+      details: "MSU lists an accessible seat or space. Confirm the route with the check-in desk.",
+    },
+    hours: isLab ? DIGITAL_LAB_HOURS : MAIN_LIBRARY_HOURS,
+    amenitiesNote: "Power available.",
+    verificationStatus: "source_checked",
+    verificationSource: bookingUrl,
+    lastVerifiedAt: "2026-12-25",
+    isSampleData: false,
+  });
+}
+
+// Source-checked entries use public MSU information. Sample profiles remain
+// explicitly marked, even when a building calendar has been checked.
 export const studyspots: StudySpot[] = [
   defineStudySpot({
     id: "msu-library-2w-quiet",
@@ -187,16 +225,7 @@ export const studyspots: StudySpot[] = [
       sensoryNotes: "Low background hum from HVAC; steady overhead lighting.",
       details: "Sample profile: elevator access from main lobby to 2nd floor.",
     },
-    hours: {
-      status: "scheduled",
-      weekly: [
-        { days: [0, 1, 2, 3, 4], openTime: "07:30", closeTime: "02:00" },
-        { days: [5], openTime: "07:30", closeTime: "20:00" },
-        { days: [6], openTime: "10:00", closeTime: "20:00" },
-      ],
-      displaySummary: "Sun–Thu 7:30 AM–2:00 AM · Fri 7:30 AM–8:00 PM · Sat 10:00 AM–8:00 PM (sample)",
-      source: "Sample schedule placeholder (verify before publishing)",
-    },
+    hours: MAIN_LIBRARY_HOURS,
     amenitiesNote: "Nearby water refill station and restrooms by the West Wing elevators.",
   }),
 
@@ -236,16 +265,7 @@ export const studyspots: StudySpot[] = [
       sensoryNotes: "Moderate foot traffic and cafe sound.",
       details: "Ground-level access from the main lobby.",
     },
-    hours: {
-      status: "scheduled",
-      weekly: [
-        { days: [0, 1, 2, 3, 4], openTime: "07:30", closeTime: "02:00" },
-        { days: [5], openTime: "07:30", closeTime: "20:00" },
-        { days: [6], openTime: "10:00", closeTime: "20:00" },
-      ],
-      displaySummary: "Sun–Thu 7:30 AM–2:00 AM · Fri–Sat 8:00 PM close (sample)",
-      source: "Sample schedule placeholder (verify before publishing)",
-    },
+    hours: MAIN_LIBRARY_HOURS,
     amenitiesNote: "Sparty's cafe and campus printers nearby.",
   }),
 
@@ -606,6 +626,43 @@ export const studyspots: StudySpot[] = [
       displaySummary: "Daily 7:00 AM–11:30 PM (sample)",
       source: "Sample schedule placeholder (verify before publishing)",
     },
+  }),
+  libraryRoom("W201I", 6, 118515),
+  libraryRoom("W201K", 3, 20663),
+  libraryRoom("W201L", 5, 20668),
+  libraryRoom("E102", 10, 158821),
+  defineStudySpot({
+    id: "union-quiet-lounge",
+    name: "MSU Union — Quiet Study Lounge",
+    buildingName: "MSU Union",
+    campusArea: "North Campus",
+    floorLabel: "1st floor",
+    roomOrArea: "Quiet Study Lounge",
+    spotType: "lounge",
+    lngLat: [-84.48283, 42.73418],
+    coordinateAccuracy: "building_centroid",
+    description: "Comfortable seating for quiet, individual study in the southeast corner of the Union.",
+    entranceNote: "Use the west entrance on Abbot Road. The ramp is to the right of the main doors.",
+    indoorDirections: "On the first floor, head to the southeast corner, separate from the Main Lounge.",
+    typicalNoise: "quiet",
+    groupSuitability: "individual_only",
+    access: ["public"],
+    accessDetails: "During the academic year, the Union requires MSU ID from 6 PM until closing.",
+    accessibility: {
+      stepFreeEntrance: "yes",
+      elevatorAvailable: "yes",
+      details: "The west entrance has a ramp and an elevator just inside on the left. Confirm the route to the lounge on site.",
+    },
+    hours: {
+      status: "unknown",
+      displaySummary: "Academic year building hours are Mon–Sat 7 AM–11 PM and Sun 9 AM–11 PM. Check for holiday and summer changes.",
+      source: "https://union.msu.edu/about/buildinginfo",
+      lastVerifiedAt: "2026-12-25",
+    },
+    verificationStatus: "source_checked",
+    verificationSource: "https://union.msu.edu/study_spaces",
+    lastVerifiedAt: "2026-12-25",
+    isSampleData: false,
   }),
 ];
 

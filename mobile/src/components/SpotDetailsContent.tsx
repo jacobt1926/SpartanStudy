@@ -7,7 +7,7 @@ import {
   View,
 } from "react-native";
 import * as Haptics from "expo-haptics";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import {
   ACCESS_LABELS,
   GROUP_LABELS,
@@ -27,11 +27,15 @@ import type {
 import { useAccessibilityPreferences } from "../hooks/useAccessibilityPreferences";
 import { COLORS, RADII, SPACING, TYPE } from "../theme";
 import {
+  formatCapacity,
   getAccessibilitySummaryText,
-  openBookingUrl,
+  openSpotLink,
   openDirectionsToSpot,
+  shareSpot,
 } from "../utils/spotFormatting";
-import { getNoiseIconName, getPrivacyIconName } from "./SpotBadges";
+import { ObservationLogForm } from "./ObservationLogForm";
+import { hasPhotoReference, selectPrimaryPhoto } from "@/lib/spots/photos";
+import { ConditionNotice, getNoiseIconName, getPrivacyIconName } from "./SpotBadges";
 import { SpotPhotoGallery } from "./SpotPhotoGallery";
 
 type IoniconName = React.ComponentProps<typeof Ionicons>["name"];
@@ -220,6 +224,8 @@ function DisclosureSection({
 
 export function SpotDetailsContent({
   spot,
+  condition,
+  onAddObservation,
   schedule,
   nowMs,
   onDirections,
@@ -243,7 +249,9 @@ export function SpotDetailsContent({
     setHoursOpen(false);
   }, [spot.id]);
 
-  const stackColumns = fontScale >= 1.35 || width < 340;
+  const stackColumns = fontScale >= 1.25 || width < 365;
+  const capacity = formatCapacity(spot);
+  const hasPhoto = hasPhotoReference(selectPrimaryPhoto(spot));
   const separatorColor = increaseContrast
     ? COLORS.separatorHighContrast
     : COLORS.separator;
@@ -251,6 +259,12 @@ export function SpotDetailsContent({
   const isPublicAccess =
     spot.access.length === 1 && spot.access[0] === "public";
   const accessSummary = spot.access.map((item) => ACCESS_LABELS[item]).join(", ");
+  const booking = spot.bookingUrl;
+  const source = spot.verificationSource;
+  const hoursUrl = spot.hours.source;
+  const hoursTitle = booking && !spot.isSampleData
+    ? spot.roomOrArea.includes("Digital Scholarship Lab") ? "Lab hours" : "Library hours"
+    : "Hours";
   const steps = [
     { title: "Entrance", text: spot.entranceNote },
     { title: spot.floorLabel, text: spot.indoorDirections },
@@ -259,7 +273,23 @@ export function SpotDetailsContent({
 
   return (
     <View style={styles.root}>
-      {/* Primary actions — pill buttons directly on the sheet surface */}
+      {(spot.isSampleData || !isPublicAccess || spot.verificationStatus === "source_checked") && (
+        <View style={styles.accessNotice}>
+          <Ionicons name="information-circle-outline" size={19} color={COLORS.statusAmberText} />
+          <Text style={[styles.routeWarning, { flex: 1 }]}>
+            {spot.isSampleData && !isPublicAccess && `${accessSummary}. `}
+            {spot.isSampleData ? "Sample listing. Confirm hours and access before you go." : spot.accessDetails}
+          </Text>
+        </View>
+      )}
+      {booking && (
+        <Pressable accessibilityRole="link" accessibilityLabel={`Check availability and book ${spot.name}`}
+          onPress={() => void openSpotLink(booking)}
+          style={({ pressed }) => [styles.secondaryBtn, styles.btnFullWidth, pressed && styles.secondaryBtnPressed]}>
+          <Ionicons name="calendar-outline" size={19} color={COLORS.brandGlow} />
+          <Text style={styles.secondaryBtnText}>Check availability & book</Text>
+        </Pressable>
+      )}
       <View
         style={[
           styles.actionRow,
@@ -287,7 +317,7 @@ export function SpotDetailsContent({
             size={18}
             color={COLORS.brandInkOnAccent}
           />
-          <Text style={styles.primaryBtnText}>Directions in Maps</Text>
+          <Text style={styles.primaryBtnText}>Directions</Text>
         </Pressable>
 
         {showOnMapButton && onShowOnMap && (
@@ -306,20 +336,59 @@ export function SpotDetailsContent({
             ]}
           >
             <Ionicons name="map-outline" size={18} color={COLORS.brandGlow} />
-            <Text style={styles.secondaryBtnText}>Show on Map</Text>
+            <Text style={styles.secondaryBtnText}>Map</Text>
           </Pressable>
         )}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Share ${spot.name}`}
+          onPress={() => void shareSpot(spot)}
+          style={({ pressed }) => [
+            styles.secondaryBtn,
+            !stackColumns && showOnMapButton && styles.shareIcon,
+            stackColumns && styles.btnFullWidth,
+            increaseContrast && styles.secondaryBtnHighContrast,
+            pressed && styles.secondaryBtnPressed,
+          ]}
+        >
+          <Ionicons name="share-outline" size={20} color={COLORS.brandGlow} />
+          {(stackColumns || !showOnMapButton) && <Text style={styles.secondaryBtnText}>Share</Text>}
+        </Pressable>
       </View>
 
-      {/* Photos — single image or horizontal gallery with placeholder fallback */}
-      <SpotPhotoGallery spot={spot} />
+      {hasPhoto && <SpotPhotoGallery spot={spot} />}
+
+      {condition && (
+        <View style={styles.section}>
+          <Text style={styles.sectionHeading}>
+            {condition.source === "personal" ? "Your check-in" : condition.source === "sample" ? "Sample conditions" : "Conditions"}
+          </Text>
+          <ConditionNotice condition={condition} />
+          {condition.source !== "personal" && condition.evidenceType === "reported" && condition.noise !== "unknown" && condition.occupancy !== "unknown" && (
+            <Text style={styles.noteText}>Reported noise · {NOISE_LABELS[condition.noise]}</Text>
+          )}
+          {onAddObservation && (
+            <DisclosureSection title="Log a check-in" hint="Occupancy and noise · This session only"
+              icon="add-circle-outline" increaseContrast={increaseContrast}>
+              <ObservationLogForm spot={spot} onAddObservation={onAddObservation} />
+            </DisclosureSection>
+          )}
+        </View>
+      )}
 
       {/* About — open editorial text on the sheet */}
       <View style={styles.section}>
         <Text style={styles.sectionHeading}>About</Text>
         <Text style={styles.description}>{spot.description}</Text>
+        {spot.amenitiesNote && <Text style={styles.noteText}>{spot.amenitiesNote}</Text>}
+        {(capacity !== "Unknown" || spot.maxGroupSize !== null) && (
+          <Text style={styles.noteText}>
+            {[capacity !== "Unknown" && capacity, spot.maxGroupSize !== null && `Up to ${spot.maxGroupSize} per group`].filter(Boolean).join(" · ")}
+          </Text>
+        )}
       </View>
 
+      {(spot.typicalNoise !== "unknown" || spot.privacy !== "unknown") && <>
       {/* Environment — unboxed rows matching Apple Maps' Ratings rhythm */}
       <View style={styles.section}>
         <Text style={styles.sectionHeading}>Environment</Text>
@@ -377,6 +446,7 @@ export function SpotDetailsContent({
         </View>
       </View>
 
+      </>}
       {/* Details — open go/no-go facts directly on the sheet with inset hairlines */}
       <View style={styles.section}>
         <Text style={styles.sectionHeading}>Details</Text>
@@ -386,7 +456,7 @@ export function SpotDetailsContent({
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ expanded: hoursOpen }}
-              accessibilityLabel={`Hours, ${hoursBreakdown.today.dayName}, ${
+              accessibilityLabel={`${hoursTitle}, ${hoursBreakdown.today.dayName}, ${
                 hoursBreakdown.today.isClosed
                   ? hoursBreakdown.today.closedReason
                     ? `Closed (${hoursBreakdown.today.closedReason})`
@@ -406,7 +476,7 @@ export function SpotDetailsContent({
                 <Ionicons name="time-outline" size={18} color={COLORS.textSecondary} />
               </View>
               <View style={styles.factContent}>
-                <Text style={styles.factTitle}>Hours</Text>
+                <Text style={styles.factTitle}>{hoursTitle}</Text>
                 <Text style={styles.factBody}>
                   <Text style={styles.factBodyStrong}>
                     {hoursBreakdown.today.dayName}
@@ -461,7 +531,7 @@ export function SpotDetailsContent({
               <Ionicons name="time-outline" size={18} color={COLORS.textSecondary} />
             </View>
             <View style={styles.factContent}>
-              <Text style={styles.factTitle}>Hours</Text>
+              <Text style={styles.factTitle}>{hoursTitle}</Text>
               <Text style={styles.factBody}>
                 <Text style={styles.factBodyStrong}>{schedule.label}</Text>
                 {hoursBreakdown.todaySummary !== schedule.label
@@ -472,6 +542,21 @@ export function SpotDetailsContent({
           </View>
         )}
 
+        {hoursUrl.startsWith("https://") && (
+          <Pressable accessibilityRole="link" style={styles.factItem} onPress={() => void openSpotLink(hoursUrl)}>
+            <Ionicons name="open-outline" size={18} color={COLORS.brandGlow} />
+            <Text style={[styles.factBody, styles.bookingLinkText]}>Check current hours at MSU</Text>
+          </Pressable>
+        )}
+        {spot.verificationStatus === "source_checked" && (
+          <View>
+            <Text style={styles.noteText}>MSU listing checked {spot.lastVerifiedAt} · No on-site visit</Text>
+            {source !== booking && <Pressable accessibilityRole="link" style={styles.factItem} onPress={() => void openSpotLink(source)}>
+              <Ionicons name="open-outline" size={18} color={COLORS.brandGlow} />
+              <Text style={[styles.factBody, styles.bookingLinkText]}>View MSU listing</Text>
+            </Pressable>}
+          </View>
+        )}
         {spot.spotType !== "outdoor" && (
           <DisclosureSection
             title="How to find it"
@@ -507,7 +592,7 @@ export function SpotDetailsContent({
           </DisclosureSection>
         )}
 
-        {(!isPublicAccess || Boolean(spot.bookingUrl)) && (
+        {spot.isSampleData && (
           <>
             <View
               style={[styles.insetDivider, { backgroundColor: separatorColor }]}
@@ -522,43 +607,7 @@ export function SpotDetailsContent({
               </View>
               <View style={styles.factContent}>
                 <Text style={styles.factTitle}>Access</Text>
-                {!isPublicAccess ? (
-                  <Text style={styles.factBody}>
-                    {accessSummary} — {spot.accessDetails}
-                    {spot.bookingUrl ? (
-                      <>
-                        {" "}
-                        <Text
-                          accessibilityRole="link"
-                          accessibilityLabel={`Book ${spot.name} online`}
-                          onPress={() => {
-                            Haptics.selectionAsync().catch(() => {});
-                            openBookingUrl(spot.bookingUrl!);
-                          }}
-                          style={styles.bookingLinkText}
-                        >
-                          Book here
-                        </Text>
-                      </>
-                    ) : null}
-                  </Text>
-                ) : (
-                  spot.bookingUrl && (
-                    <Pressable
-                      accessibilityRole="link"
-                      accessibilityLabel={`Book ${spot.name} online`}
-                      hitSlop={8}
-                      onPress={() => {
-                        Haptics.selectionAsync().catch(() => {});
-                        openBookingUrl(spot.bookingUrl!);
-                      }}
-                    >
-                      <Text style={[styles.factBody, styles.bookingLinkText]}>
-                        Book here
-                      </Text>
-                    </Pressable>
-                  )
-                )}
+                <Text style={styles.factBody}>{spot.accessDetails}</Text>
               </View>
             </View>
           </>
@@ -649,6 +698,7 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
   },
   routeWarning: { ...TYPE.footnote, color: COLORS.statusAmberText },
+  accessNotice: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
   actionRow: {
     flexDirection: "row",
     alignItems: "stretch",
@@ -666,7 +716,7 @@ const styles = StyleSheet.create({
     gap: SPACING.sm,
     backgroundColor: COLORS.accent,
     borderRadius: RADII.pill,
-    paddingHorizontal: SPACING.lg,
+    paddingHorizontal: SPACING.sm,
     paddingVertical: SPACING.md,
   },
   primaryBtnPressed: {
@@ -690,6 +740,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.md,
   },
+  shareIcon: { flex: 0, width: 48, paddingHorizontal: 0 },
   secondaryBtnHighContrast: {
     borderWidth: 1,
     borderColor: COLORS.separatorHighContrast,

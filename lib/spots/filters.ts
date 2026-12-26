@@ -1,8 +1,9 @@
-import { SPOT_TYPE_LABELS } from "./constants";
+import { NOISE_LABELS, SPOT_TYPE_LABELS } from "./constants";
 import type {
   CurrentConditionSummary,
   ScheduleEvaluation,
   SpotFilters,
+  SpotType,
   StudySpot,
   StudyVibe,
 } from "./types";
@@ -86,23 +87,111 @@ function matchesExactOrUnknown<T extends string>(
   return includeUnknown && actual === "unknown";
 }
 
-function matchesSearch(spot: StudySpot, rawQuery: string): boolean {
-  const query = rawQuery.trim().toLowerCase();
-  if (!query) return true;
+const BUILDING_SEARCH_ALIASES: Record<string, string> = {
+  "main-library": "msu lib",
+  "stem-teaching-learning-facility": "building",
+  "edward-j-minskoff-pavilion": "broad college",
+  "msu-union": "student",
+  "communication-arts-sciences": "cas comm arts commarts com arts comarts",
+};
 
-  const haystack = [
-    spot.name,
-    spot.buildingName,
-    spot.campusArea,
-    spot.floorLabel,
-    spot.roomOrArea,
-    spot.description,
-    SPOT_TYPE_LABELS[spot.spotType],
-  ]
-    .join(" ")
-    .toLowerCase();
+const SPOT_TYPE_SEARCH_ALIASES: Partial<Record<SpotType, string>> = {
+  cafe_area: "coffee",
+  outdoor: "outside",
+};
 
-  return haystack.includes(query);
+const FLOOR_NUMBER_WORDS = [
+  "", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth",
+];
+
+function normalizeSearchText(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/['’]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function tokenizeSearchText(value: string): string[] {
+  const normalized = normalizeSearchText(value);
+  return normalized ? normalized.split(" ") : [];
+}
+
+function singularizeToken(token: string): string {
+  if (token.length > 4 && token.endsWith("ies")) {
+    return `${token.slice(0, -3)}y`;
+  }
+  if (
+    token.length > 4 &&
+    /(?:ches|shes|sses|xes|zes)$/.test(token)
+  ) {
+    return token.slice(0, -2);
+  }
+  if (token.length > 3 && token.endsWith("s") && !token.endsWith("ss")) {
+    return token.slice(0, -1);
+  }
+  return token;
+}
+
+function getFloorSearchAliases(floorLabel: string): string[] {
+  const primary = normalizeSearchText(floorLabel.split("(")[0] ?? floorLabel);
+  const full = normalizeSearchText(floorLabel);
+  const aliases: string[] = [];
+
+  const numberedMatch = primary.match(/^(\d+)(?:st|nd|rd|th)?\b/);
+  if (numberedMatch) {
+    const num = Number(numberedMatch[1]);
+    const word = FLOOR_NUMBER_WORDS[num];
+    aliases.push(
+      `${num}`,
+      `${num}f`,
+      `${num}fl`,
+      `fl${num}`,
+      "fl",
+      "floor",
+      "level",
+    );
+    if (word) {
+      aliases.push(word);
+    }
+    if (/\bwest\b/.test(full)) aliases.push(`${num}w`);
+    if (/\beast\b/.test(full)) aliases.push(`${num}e`);
+    if (/\bnorth\b/.test(full)) aliases.push(`${num}n`);
+    if (/\bsouth\b/.test(full)) aliases.push(`${num}s`);
+  }
+
+  if (/\bground\b/.test(primary)) {
+    aliases.push("ground", "gf", "floor", "level", "fl");
+  }
+
+  if (/\blower\b/.test(primary) || /\bbasement\b/.test(primary)) {
+    aliases.push("lower", "basement", "ll", "level", "floor", "fl");
+  }
+
+  return aliases;
+}
+
+function matchesSearch(spot: StudySpot, tokens: string[]): boolean {
+  if (!tokens.length) return true;
+  const names = tokenizeSearchText([
+    spot.name, spot.buildingName, BUILDING_SEARCH_ALIASES[spot.buildingId],
+    spot.campusArea, spot.floorLabel, spot.roomOrArea,
+    SPOT_TYPE_LABELS[spot.spotType], SPOT_TYPE_SEARCH_ALIASES[spot.spotType],
+    spot.typicalNoise === "unknown" ? "" : NOISE_LABELS[spot.typicalNoise],
+    ...getFloorSearchAliases(spot.floorLabel),
+  ].join(" "));
+  const words = [...names, ...tokenizeSearchText(spot.description)];
+  // Complete words can match across fields. While typing, also allow the
+  // last word to be an unfinished prefix. Keep short prefixes out of prose.
+  return tokens.every((token, index) => {
+    const singular = singularizeToken(token);
+    if (words.some(word => singularizeToken(word) === singular)) return true;
+    if (index !== tokens.length - 1 || !/^[a-z]/.test(token)) return false;
+    return (token.length < 3 ? names : words).some(word => word.startsWith(token));
+  });
 }
 
 function matchesOccupancy(
@@ -139,8 +228,9 @@ export function filterSpots(
   schedulesById: Map<string, ScheduleEvaluation>,
   filters: SpotFilters,
 ): StudySpot[] {
+  const query = tokenizeSearchText(filters.searchQuery);
   return spots.filter((spot) => {
-    if (!matchesSearch(spot, filters.searchQuery)) return false;
+    if (!matchesSearch(spot, query)) return false;
 
     if (!matchesVibe(spot, filters.vibe, filters.includeUnknown)) return false;
 
@@ -193,12 +283,11 @@ export function filterSpots(
     if (filters.hoursFilter !== "all") {
       const schedule = schedulesById.get(spot.id);
       const status = schedule?.status ?? "unknown";
-      if (
-        status !== filters.hoursFilter &&
-        !(filters.includeUnknown && status === "unknown")
-      ) {
-        return false;
-      }
+      const minimum = filters.hoursFilter === "hour" ? 60 : filters.hoursFilter === "two_hours" ? 120 : 0;
+      const matches = minimum
+        ? status === "open" && (schedule?.studyMinutes ?? 0) >= minimum
+        : status === filters.hoursFilter;
+      if (!matches && !(filters.includeUnknown && status === "unknown")) return false;
     }
 
     if (

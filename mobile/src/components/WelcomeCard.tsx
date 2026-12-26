@@ -18,10 +18,14 @@ import {
 } from "react-native";
 import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { DEFAULT_FILTERS, STUDY_VIBES } from "@/lib/spots/constants";
-import type { SpotFilters, StudyVibe } from "@/lib/spots/types";
+import { STUDY_VIBES } from "@/lib/spots/constants";
+import { searchFilterOptions } from "@/lib/spots/filterOptions";
+import { VibeArtwork } from "./VibeArtwork";
+import { SpotPreview } from "./SpotPreview";
+import { EmptyMatches, FilterStrip } from "./DiscoveryFilters";
+import type { ScheduleEvaluation, SpotFilters, StudySpot, StudyVibe } from "@/lib/spots/types";
 import { useAccessibilityPreferences } from "../hooks/useAccessibilityPreferences";
 import { COLORS, RADII, SPACING, TYPE } from "../theme";
 
@@ -41,7 +45,10 @@ export function getWelcomeMinimizedVisibleHeight(bottomInset: number): number {
 
 type WelcomeCardProps = {
   filters: SpotFilters;
-  matchCount: number;
+  matches: StudySpot[];
+  schedules: Map<string, ScheduleEvaluation>;
+  countMatches: (filters: SpotFilters) => number;
+  onOpenSpot: (id: string) => void;
   activeFilterCount: number;
   headerBottom: number | null;
   visibleHeight: Animated.Value;
@@ -49,15 +56,16 @@ type WelcomeCardProps = {
   onChangeFilters: (next: SpotFilters) => void;
   onOpenAllFilters: () => void;
   onStartDeck: (nextFilters?: SpotFilters) => void;
-  onReview: () => void;
-  savedCount: number;
   onPeekHeightChange?: (height: number) => void;
   onExpandedChange?: (expanded: boolean) => void;
 };
 
 export function WelcomeCard({
   filters,
-  matchCount,
+  matches,
+  schedules,
+  countMatches,
+  onOpenSpot,
   activeFilterCount,
   headerBottom,
   visibleHeight,
@@ -65,17 +73,24 @@ export function WelcomeCard({
   onChangeFilters,
   onOpenAllFilters,
   onStartDeck,
-  onReview,
-  savedCount,
   onPeekHeightChange,
   onExpandedChange,
 }: WelcomeCardProps) {
-  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const matchCount = matches.length;
+  const query = filters.searchQuery.trim();
+  const suggestions = query.length >= 2
+    ? searchFilterOptions(query).filter(option => !option.isActive(filters)).slice(0, 3)
+    : [];
+  const { width: screenWidth, height: screenHeight, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { reduceMotion, reduceTransparency, increaseContrast } =
     useAccessibilityPreferences();
 
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(matchCount === 0);
+  const showExploreLabel = screenWidth >= 375 && fontScale <= 1.1 && !query && !activeFilterCount && !isExpanded;
+  useEffect(() => {
+    if (!matchCount) setIsExpanded(true);
+  }, [matchCount]);
   const [isInputFocused, setIsInputFocused] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [keyboardDuration, setKeyboardDuration] = useState(220);
@@ -91,7 +106,8 @@ export function WelcomeCard({
   );
 
   const restingBottom = getWelcomeCardBottomOffset(insets.bottom);
-  const effectiveKeyboardHeight = isInputFocused ? keyboardHeight : 0;
+  // On Android the activity already resizes around the soft keyboard.
+  const effectiveKeyboardHeight = isInputFocused && Platform.OS === "ios" ? keyboardHeight : 0;
   const keyboardOffset =
     effectiveKeyboardHeight > 0 ? effectiveKeyboardHeight + 8 : 0;
   const activeBottom =
@@ -246,8 +262,10 @@ export function WelcomeCard({
     };
   }, []);
 
+  const seenCollapse = useRef(collapseSignal);
   useEffect(() => {
-    if (collapseSignal > 0) {
+    if (seenCollapse.current !== collapseSignal) {
+      seenCollapse.current = collapseSignal;
       Keyboard.dismiss();
       inputRef.current?.blur();
       setIsInputFocused(false);
@@ -388,20 +406,17 @@ export function WelcomeCard({
   };
 
   const handleSearchChange = (searchQuery: string) => {
+    scrollViewRef.current?.scrollTo({ y: 0, animated: false });
     onChangeFilters({ ...filters, searchQuery });
   };
 
   const handleFocusInput = () => {
     setIsInputFocused(true);
+    setExpandedState(true);
   };
 
   const handleBlurInput = () => {
     setIsInputFocused(false);
-  };
-
-  const handleResetAllFilters = () => {
-    Haptics.selectionAsync().catch(() => {});
-    onChangeFilters({ ...DEFAULT_FILTERS });
   };
 
   const contentRevealOpacity = cardHeight.interpolate({
@@ -554,6 +569,15 @@ export function WelcomeCard({
           </Pressable>
 
           <View style={styles.searchRow}>
+            {!isInputFocused && (
+              <Pressable accessibilityRole="button" accessibilityState={{ expanded: isExpanded }}
+                accessibilityLabel={isExpanded ? "Collapse discovery" : "Explore study spots by vibe"}
+                onPress={() => setExpandedState(!isExpanded)}
+                style={({ pressed }) => [styles.filterCircleBtn, styles.explore, showExploreLabel && styles.exploreWide, pressed && styles.tilePressed]}>
+                <Ionicons name={isExpanded ? "chevron-down" : "compass-outline"} size={showExploreLabel ? 20 : 24} color={COLORS.brandInkOnAccent} />
+                {showExploreLabel && <Text style={styles.exploreLabel}>Explore</Text>}
+              </Pressable>
+            )}
             <View
               style={[
                 styles.searchPill,
@@ -574,7 +598,10 @@ export function WelcomeCard({
                   onChangeText={handleSearchChange}
                   onFocus={handleFocusInput}
                   onBlur={handleBlurInput}
-                  onSubmitEditing={() => Keyboard.dismiss()}
+                  onSubmitEditing={() => {
+                    Keyboard.dismiss();
+                    if (query && matches.length === 1) onOpenSpot(matches[0].id);
+                  }}
                   placeholder="Search spots"
                   placeholderTextColor={COLORS.textMuted}
                   style={styles.searchInput}
@@ -621,7 +648,7 @@ export function WelcomeCard({
                 >
                   <Text style={styles.doneBtnText}>Done</Text>
                 </Pressable>
-              ) : activeFilterCount > 0 ? (
+              ) : activeFilterCount > 0 && screenWidth >= 365 && fontScale < 1.25 ? (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`${activeFilterCount} active filters, ${matchCount} matching spots. Tap to view`}
@@ -669,7 +696,7 @@ export function WelcomeCard({
           </View>
         </Animated.View>
 
-        {/* Expanded body: filter-option search results OR vibe discovery */}
+        {/* Search results and discovery share the same set of applied filters. */}
         <Animated.View
           {...scrollPanResponder.panHandlers}
           pointerEvents={isExpanded ? "auto" : "none"}
@@ -699,110 +726,85 @@ export function WelcomeCard({
               ]}
             >
               <View style={styles.vibeSection}>
-                  <Text style={styles.welcomeTitle}>
-                    How are we studying?
-                  </Text>
-
-                  <View style={styles.vibeGrid}>
-                    {[STUDY_VIBES.slice(0, 2), STUDY_VIBES.slice(2, 4)].map(
-                      (row, rowIdx) => (
-                        <View key={rowIdx} style={styles.vibeRow}>
-                          {row.map((vibe) => {
-                            const active = filters.vibe === vibe.id;
-                            return (
-                              <Pressable
-                                key={vibe.id}
-                                accessibilityRole="button"
-                                accessibilityState={{ selected: active }}
-                                accessibilityLabel={`${vibe.label}, ${vibe.description}`}
-                                onPress={() => handleSelectVibe(vibe.id)}
-                                style={({ pressed }) => [
-                                  styles.vibeTile,
-                                  active && styles.vibeTileActive,
-                                  increaseContrast &&
-                                    !active &&
-                                    styles.vibeTileHighContrast,
-                                  pressed && styles.tilePressed,
-                                ]}
-                              >
-                                <View style={styles.vibeTileTop}>
-                                  <Text style={styles.vibeEmoji}>
-                                    {vibe.emoji}
-                                  </Text>
-                                  {active && (
-                                    <Ionicons
-                                      name="checkmark-circle"
-                                      size={18}
-                                      color={COLORS.brandGlow}
-                                    />
-                                  )}
-                                </View>
-                                <Text
-                                  style={[
-                                    styles.vibeLabel,
-                                    active && styles.vibeLabelActive,
-                                  ]}
-                                  numberOfLines={1}
-                                >
-                                  {vibe.label}
-                                </Text>
-                                <Text
-                                  style={styles.vibeDescription}
-                                  numberOfLines={2}
-                                >
-                                  {vibe.description}
-                                </Text>
-                              </Pressable>
-                            );
-                          })}
+                <FilterStrip filters={filters} onChangeFilters={onChangeFilters} />
+                {!!suggestions.length && (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled" contentContainerStyle={styles.suggestions}>
+                    {suggestions.map(option => (
+                      <Pressable key={option.id} accessibilityRole="button"
+                        accessibilityLabel={`Replace search with filter, ${option.category}, ${option.label}`}
+                        onPress={() => {
+                          Keyboard.dismiss();
+                          onChangeFilters(option.toggle({ ...filters, searchQuery: "" }));
+                        }}
+                        style={({ pressed }) => [styles.suggestion, pressed && styles.tilePressed]}>
+                        <Ionicons name="add-circle-outline" size={18} color={COLORS.brandGlow} />
+                        <Text style={styles.footerSecondaryText}>{option.category} · {option.label}</Text>
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                )}
+                {!matchCount && <EmptyMatches filters={filters} onChangeFilters={onChangeFilters} />}
+                {query ? (
+                  matchCount > 0 && (
+                    <View>
+                      <Text style={styles.summary} accessibilityLiveRegion="polite">
+                        {matchCount} {matchCount === 1 ? "spot" : "spots"}
+                      </Text>
+                      {matches.map(spot => (
+                        <View key={spot.id} style={[styles.result, { borderColor: dividerColor }]}>
+                          <SpotPreview spot={spot} schedule={schedules.get(spot.id)}
+                            onOpen={id => { Keyboard.dismiss(); onOpenSpot(id); }} />
                         </View>
-                      ),
-                    )}
-                  </View>
-
-                  {savedCount > 0 && (
-                    <Pressable accessibilityRole="button" onPress={onReview}
-                      style={[styles.footerSecondaryBtn, { flex: 0 }]}>
-                      <Ionicons name="bookmark" size={15} color={COLORS.brandGlow} />
-                      <Text style={styles.footerSecondaryText}>Shortlist ({savedCount})</Text>
-                    </Pressable>
-                  )}
-                  {matchCount === 0 ? (
-                    <View style={styles.footerRow}>
-                      {!filters.includeUnknown && (
-                        <Pressable
-                          accessibilityRole="button"
-                          onPress={() => {
-                            Haptics.selectionAsync().catch(() => {});
-                            onChangeFilters({
-                              ...filters,
-                              includeUnknown: true,
-                            });
-                          }}
-                          style={({ pressed }) => [
-                            styles.footerSecondaryBtn,
-                            pressed && styles.tilePressed,
-                          ]}
-                        >
-                          <Text style={styles.footerSecondaryText}>
-                            Include unknown
-                          </Text>
-                        </Pressable>
-                      )}
-                      <Pressable
-                        accessibilityRole="button"
-                        onPress={handleResetAllFilters}
-                        style={({ pressed }) => [
-                          styles.footerPrimaryBtn,
-                          pressed && styles.tilePressed,
-                        ]}
-                      >
+                      ))}
+                    </View>
+                  )
+                ) : (
+                  <>
+                    <Text style={styles.welcomeTitle} accessibilityRole="header">How are we studying?</Text>
+                    <View style={styles.vibeGrid}>
+                      {STUDY_VIBES.map(vibe => {
+                        const active = filters.vibe === vibe.id;
+                        const count = countMatches({ ...filters, vibe: vibe.id });
+                        return (
+                          <Pressable key={vibe.id} accessibilityRole="button"
+                            accessibilityState={{ selected: active, disabled: !count }}
+                            accessibilityLabel={`${vibe.label}, ${vibe.description}, ${count} matches`}
+                            disabled={!count} onPress={() => handleSelectVibe(vibe.id)}
+                            style={({ pressed }) => [
+                              styles.vibeTile,
+                              fontScale >= 1.35 && styles.vibeTileWide,
+                              active && styles.vibeTileActive,
+                              increaseContrast && !active && styles.vibeTileHighContrast,
+                              !count && styles.unavailable,
+                              pressed && styles.tilePressed,
+                            ]}>
+                            <View style={styles.vibeTileTop}>
+                              <VibeArtwork vibe={vibe.id} size={screenWidth < 350 ? 46 : 56} />
+                              <Text style={styles.count}>
+                                {active && <Ionicons name="checkmark-circle" size={14} color={COLORS.brandGlow} />}
+                                {active ? " " : ""}{count} {count === 1 ? "spot" : "spots"}
+                              </Text>
+                            </View>
+                            <Text style={styles.vibeLabel}>{vibe.label}</Text>
+                            <Text style={styles.vibeDescription}>{vibe.description}</Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                    {matchCount > 0 && (
+                      <Pressable accessibilityRole="button"
+                        onPress={() => { Keyboard.dismiss(); onStartDeck(); }}
+                        style={({ pressed }) => [styles.footerPrimaryBtn, pressed && styles.tilePressed]}>
+                        <Ionicons name="albums-outline" size={18} color={COLORS.brandInkOnAccent} />
                         <Text style={styles.footerPrimaryText}>
-                          Reset filters
+                          Browse {matchCount} {matchCount === 1 ? "spot" : "spots"} as cards
                         </Text>
                       </Pressable>
-                    </View>
-                  ) : null}
+                    )}
+                    <Text style={styles.summary}>Check hours and access before you go.</Text>
+                  </>
+                )}
               </View>
             </Animated.View>
           </ScrollView>
@@ -858,7 +860,7 @@ const styles = StyleSheet.create({
   searchPill: {
     flex: 1,
     minWidth: 0,
-    height: 44,
+    minHeight: 44,
     borderRadius: RADII.pill,
     backgroundColor: "rgba(255, 255, 255, 0.09)",
     borderWidth: 1,
@@ -958,25 +960,30 @@ const styles = StyleSheet.create({
   welcomeTitle: {
     ...TYPE.title3,
     color: COLORS.textPrimary,
-    textAlign: "center",
   },
-  vibeGrid: {
-    gap: 10,
-  },
-  vibeRow: {
-    flexDirection: "row",
-    gap: 10,
-  },
+  explore: { backgroundColor: COLORS.brandGlow },
+  exploreWide: { width: "auto", paddingHorizontal: 13, flexDirection: "row", gap: 5 },
+  exploreLabel: { ...TYPE.subheadEmphasized, color: COLORS.brandInkOnAccent },
+  summary: { ...TYPE.footnote, color: COLORS.textMuted },
+  result: { borderBottomWidth: StyleSheet.hairlineWidth },
+  suggestions: { gap: 8 },
+  suggestion: { flexDirection: "row", alignItems: "center", minHeight: 44, borderRadius: RADII.pill, paddingHorizontal: 12, gap: 6, backgroundColor: COLORS.surfaceControl },
+  count: { ...TYPE.caption1, color: COLORS.textSecondary, flexShrink: 1 },
+  unavailable: { opacity: 0.6 },
+  vibeTileWide: { flexBasis: "100%" },
+  vibeGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   vibeTile: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 82,
+    flexGrow: 1,
+    flexBasis: "46%",
+    minHeight: 118,
     borderRadius: RADII.lg,
     backgroundColor: COLORS.surfaceControl,
     borderWidth: 1,
     borderColor: COLORS.borderSubtle,
-    padding: 12,
-    gap: 4,
+    paddingHorizontal: 12,
+    paddingTop: 6,
+    paddingBottom: 12,
+    gap: 2,
     justifyContent: "space-between",
   },
   vibeTileActive: {
@@ -994,48 +1001,25 @@ const styles = StyleSheet.create({
   vibeTileTop: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 3,
     justifyContent: "space-between",
   },
-  vibeEmoji: {
-    fontSize: 20,
-    lineHeight: 24,
-  },
   vibeLabel: {
-    ...TYPE.subheadEmphasized,
+    ...TYPE.calloutEmphasized,
     color: COLORS.textPrimary,
   },
-  vibeLabelActive: {
-    color: COLORS.white,
-  },
   vibeDescription: {
-    ...TYPE.caption1,
+    ...TYPE.footnote,
     color: COLORS.textSecondary,
-  },
-  footerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  footerSecondaryBtn: {
-    flex: 1,
-    minHeight: 44,
-    borderRadius: RADII.pill,
-    backgroundColor: COLORS.surfaceControl,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.borderSubtle,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    paddingHorizontal: 12,
   },
   footerSecondaryText: {
     ...TYPE.footnoteEmphasized,
     color: COLORS.textPrimary,
   },
   footerPrimaryBtn: {
-    flex: 1,
-    minHeight: 44,
+    flexDirection: "row",
+    gap: 8,
+    minHeight: 48,
     borderRadius: RADII.pill,
     backgroundColor: COLORS.accent,
     alignItems: "center",
@@ -1043,7 +1027,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   footerPrimaryText: {
-    ...TYPE.footnoteEmphasized,
+    ...TYPE.calloutEmphasized,
+    flexShrink: 1,
     color: COLORS.brandInkOnAccent,
   },
 });

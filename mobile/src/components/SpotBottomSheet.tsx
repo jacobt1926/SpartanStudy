@@ -16,7 +16,7 @@ import {
 } from "react-native";
 import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type {
   CurrentConditionSummary,
@@ -30,6 +30,7 @@ import { hasPhotoReference, selectPrimaryPhoto } from "@/lib/spots/photos";
 import { SpotThumbnail } from "./SpotPhotoGallery";
 import { DeckSummary } from "./DeckSummary";
 import { ScheduleBadge, SpotAttributeChips } from "./SpotBadges";
+import { SaveButton, type SaveControls } from "./SaveButton";
 import { SpotDetailsContent } from "./SpotDetailsContent";
 import type { SpotGroup } from "@/lib/spots/buildings";
 import { BuildingFloorSwitcher, BuildingSpots } from "./BuildingSpots";
@@ -108,6 +109,7 @@ type SheetEntry = {
 };
 
 type SpotBottomSheetProps = {
+  saves: SaveControls;
   deck?: DeckControls;
   building?: SpotGroup;
   buildingFloor?: string | null;
@@ -131,6 +133,7 @@ type SpotBottomSheetProps = {
 };
 
 export function SpotBottomSheet({
+  saves,
   deck,
   building,
   buildingFloor,
@@ -152,7 +155,8 @@ export function SpotBottomSheet({
   onAddObservation,
   onClose,
 }: SpotBottomSheetProps) {
-  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const { width: screenWidth, height: screenHeight, fontScale } = useWindowDimensions();
+  const compactHeader = fontScale >= 1.3 || screenHeight < 660;
   const insets = useSafeAreaInsets();
   const { reduceMotion, reduceTransparency, increaseContrast } =
     useAccessibilityPreferences();
@@ -725,7 +729,7 @@ export function SpotBottomSheet({
           </Pressable>
 
           <View style={styles.headerRow}>
-            {deck && !isExpanded && !deck.navigating && screenWidth >= 360 &&
+            {deck && !isExpanded && !deck.navigating && screenWidth >= 360 && !compactHeader &&
               hasPhotoReference(selectPrimaryPhoto(entry.spot)) && (
                 <SpotThumbnail spot={entry.spot} size={80} />
               )}
@@ -746,12 +750,23 @@ export function SpotBottomSheet({
                 <Ionicons name="chevron-back" size={20} color={COLORS.textSecondary} />
               </Pressable>
             )}
-            <View style={styles.headingCol}>
-              <Text style={styles.title}>{building ? building.anchor.buildingName : entry.spot.name}</Text>
-              <Text style={styles.subtitle}>
-                {building ? `${building.matches.length} of ${building.spots.length} spots · ${building.anchor.campusArea}` : `${entry.spot.buildingName} · ${entry.spot.floorLabel}`}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityHint={isExpanded ? "Collapse details" : "Expand details"}
+              onPress={() => isExpanded ? collapseToPeek() : expand()}
+              style={({ pressed }) => [styles.headingCol, pressed && { opacity: 0.72 }]}
+            >
+              <Text style={styles.title} numberOfLines={compactHeader ? 2 : undefined}
+                maxFontSizeMultiplier={compactHeader ? 1.5 : undefined}>
+                {building ? building.anchor.buildingName : entry.spot.name}
               </Text>
-            </View>
+              <Text style={styles.subtitle} numberOfLines={compactHeader ? 1 : undefined} maxFontSizeMultiplier={1.5}>
+                {building ? `${building.matches.length} of ${building.spots.length} spots · ${building.anchor.campusArea}` : `${entry.spot.floorLabel} · ${entry.spot.campusArea}`}
+              </Text>
+            </Pressable>
+            {!building && (!deck || isExpanded || deck.navigating) && (
+              <SaveButton spot={entry.spot} saves={saves} />
+            )}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Close spot summary"
@@ -777,16 +792,14 @@ export function SpotBottomSheet({
             <View style={styles.footerRow}>
               <View style={styles.badgesRow}>
                 <ScheduleBadge
-                  schedule={deck && entry.schedule.status === "open"
-                    ? { ...entry.schedule, label: entry.schedule.detail }
-                    : entry.schedule}
+                  schedule={entry.schedule}
                   increaseContrast={increaseContrast}
                   compact
                 />
-                <SpotAttributeChips
+                {!compactHeader && <SpotAttributeChips
                   spot={entry.spot}
                   increaseContrast={increaseContrast}
-                />
+                />}
               </View>
             </View>
           ) : null}
@@ -827,6 +840,13 @@ export function SpotBottomSheet({
               { paddingBottom: Math.max(insets.bottom, 16) + 28 },
             ]}
           >
+            {!building && compactHeader && (
+              <View style={{ gap: 8, paddingBottom: 12 }}>
+                <Text accessibilityRole="header" style={styles.title}>{entry.spot.name}</Text>
+                <Text style={styles.subtitle}>{entry.spot.floorLabel} · {entry.spot.campusArea}</Text>
+                <SpotAttributeChips spot={entry.spot} increaseContrast={increaseContrast} />
+              </View>
+            )}
             {building ? <BuildingSpots
               key={building.id}
               group={building}
@@ -839,6 +859,7 @@ export function SpotBottomSheet({
               onShowAllChange={onShowAllBuildingSpotsChange}
               hideFloorSwitcher={compactBuildingPeek}
             /> : <SpotDetailsContent
+              key={entry.spot.id}
               onDirections={deck ? () => {
                 collapseToPeek();
                 deck.onChoose(true);
@@ -879,10 +900,6 @@ const styles = StyleSheet.create({
       android: { elevation: 14 },
     }),
   },
-  sheetCompact: {
-    left: 0,
-    right: 0,
-  },
   peekSection: {
     paddingBottom: 16,
     gap: 10,
@@ -904,7 +921,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-start",
     justifyContent: "space-between",
-    gap: SPACING.md,
+    gap: 4,
   },
   headingCol: {
     flex: 1,

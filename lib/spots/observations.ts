@@ -116,7 +116,7 @@ export function deriveCurrentCondition(
     Math.round((nowMs - latest.observedMs) / 60_000),
   );
 
-  if (latestAgeMinutes > EXPIRY_WINDOW_MINUTES) {
+  if (nowMs - latest.observedMs > EXPIRY_WINDOW_MINUTES * 60_000) {
     return emptyUnknownCondition(
       `Last report expired (${formatAgeLabel(latestAgeMinutes)})`,
       latestAgeMinutes,
@@ -206,6 +206,43 @@ export function deriveCurrentCondition(
 }
 
 /**
+ * Personal check-ins replace the demo stream for that spot for this session.
+ * Assess each measurement separately, so reporting noise can't refresh or
+ * erase an older occupancy reading. Only the local contributor is involved.
+ */
+export function getExplorerCondition(
+  spot: StudySpot,
+  personal: ObservationEvent[],
+  sample: ObservationEvent[],
+  nowMs: number,
+): CurrentConditionSummary {
+  const own = personal.filter(event => event.spotId === spot.id);
+  if (!own.length) {
+    if (!spot.isSampleData || !sample.some(event => event.spotId === spot.id)) {
+      return deriveCurrentCondition(spot, [], nowMs);
+    }
+    return { ...deriveCurrentCondition(spot, sample, nowMs), source: "sample" };
+  }
+
+  const occupancy = deriveCurrentCondition(spot, own.filter(event => event.occupancy), nowMs);
+  const noise = deriveCurrentCondition(spot, own.filter(event => event.noise), nowMs);
+  if (occupancy.occupancy !== "unknown") {
+    return {
+      ...occupancy,
+      source: "personal",
+      noise: noise.noise,
+      detailNote: noise.noise === "unknown"
+        ? occupancy.detailNote
+        : `${noise.statusLabel} · Low confidence`,
+    };
+  }
+  if (noise.noise !== "unknown") {
+    return { ...noise, source: "personal", detailNote: "Occupancy unknown · Low confidence" };
+  }
+  return { ...deriveCurrentCondition(spot, own, nowMs), source: "personal" };
+}
+
+/**
  * Validates and builds an append-only ObservationEvent following DEV_SPEC.md section 12.1 & 12.3.
  */
 export function createObservationEvent(
@@ -214,6 +251,10 @@ export function createObservationEvent(
   const nowMs = input.nowMs ?? Date.now();
   const observedMs = input.observedAtMs ?? nowMs;
   const sourceClass = input.sourceClass ?? "trained_verifier";
+
+  if (!Number.isFinite(observedMs) || !Number.isFinite(nowMs)) {
+    return { ok: false, error: "Invalid observation time." };
+  }
 
   const hasOccupancy = input.occupancy !== null && input.occupancy !== "unknown";
   const hasNoise = input.noise !== null && input.noise !== "unknown";
@@ -279,6 +320,7 @@ export function createObservationEvent(
       timezone: input.spot.hours.timezone || DEFAULT_TIMEZONE,
       sourceClass,
       collectionMethod:
+        sourceClass === "student_report" ? "student_in_app" :
         sourceClass === "trained_verifier" ? "verifier_in_app" : "web_form",
       contributorRef: input.contributorRef ?? "local-verifier-session",
       validationResult: "valid",

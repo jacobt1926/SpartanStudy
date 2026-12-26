@@ -28,7 +28,7 @@ import MapView, {
 import { BlurTargetView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { SpotGroup } from "@/lib/spots/buildings";
 import { useAccessibilityPreferences } from "../hooks/useAccessibilityPreferences";

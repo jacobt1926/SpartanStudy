@@ -1,6 +1,7 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { scheduleHeadline } from "@/lib/spots/discovery";
 import { NOISE_LABELS, PRIVACY_LABELS } from "@/lib/spots/constants";
 import type {
   CurrentConditionSummary,
@@ -53,7 +54,9 @@ export function ScheduleBadge({
   compact?: boolean;
 }) {
   const palette =
-    schedule.status === "open"
+    (schedule.studyMinutes ?? 60) < 30
+      ? { bg: COLORS.amberTint, border: COLORS.amber, text: COLORS.statusAmberText, icon: "time-outline" as IoniconName }
+      : schedule.status === "open"
       ? {
           bg: COLORS.accentTint,
           border: "rgba(48, 209, 88, 0.34)",
@@ -74,7 +77,8 @@ export function ScheduleBadge({
             icon: "help-circle-outline" as IoniconName,
           };
 
-  const label = compact ? schedule.label.replace(/ now$/i, "") : schedule.label;
+  const headline = scheduleHeadline(schedule);
+  const label = compact ? headline.replace(/ now$/i, "") : headline;
 
   return (
     <View
@@ -124,7 +128,7 @@ export function VerificationBadge({ spot }: { spot: StudySpot }) {
           { color: isVerified ? COLORS.statusBlueText : COLORS.textSecondary },
         ]}
       >
-        {isVerified ? "Verified" : "Sample"}
+        {isVerified ? "Verified" : spot.isSampleData ? "Sample" : "MSU listing"}
       </Text>
     </View>
   );
@@ -150,11 +154,11 @@ export function ConditionNotice({
     <View style={styles.conditionRow}>
       <View style={[styles.dot, { backgroundColor: dotColor }]} />
       <View style={styles.conditionTextWrap}>
-        <Text style={styles.conditionStatus} numberOfLines={1}>
+        <Text style={styles.conditionStatus}>
           {condition.statusLabel}
         </Text>
         {!compact && (
-          <Text style={styles.conditionDetail} numberOfLines={2}>
+          <Text style={styles.conditionDetail}>
             {condition.detailNote}
           </Text>
         )}
@@ -172,16 +176,17 @@ export function SpotAttributeChips({
   increaseContrast?: boolean;
   compact?: boolean;
 }) {
-  const chips: { label: string; icon: IoniconName }[] = [
-    {
-      label: NOISE_LABELS[spot.typicalNoise],
-      icon: getNoiseIconName(spot.typicalNoise),
-    },
-    {
-      label: PRIVACY_LABELS[spot.privacy],
-      icon: getPrivacyIconName(spot.privacy),
-    },
-  ];
+  const chips: { label: string; icon: IoniconName }[] = [];
+  if (spot.bookingUrl && spot.maxGroupSize) {
+    chips.push({ label: `Up to ${spot.maxGroupSize}`, icon: "people-outline" });
+  }
+  if (spot.bookingUrl) chips.push({ label: "Reserve", icon: "calendar-outline" });
+  if (spot.typicalNoise !== "unknown") {
+    chips.push({ label: NOISE_LABELS[spot.typicalNoise], icon: getNoiseIconName(spot.typicalNoise) });
+  }
+  if (!spot.bookingUrl && spot.privacy !== "unknown") {
+    chips.push({ label: PRIVACY_LABELS[spot.privacy], icon: getPrivacyIconName(spot.privacy) });
+  }
 
   return (
     <View style={[styles.chipsRow, compact && styles.chipsRowCompact]}>
@@ -210,6 +215,7 @@ export function SpotAttributeChips({
 
 const styles = StyleSheet.create({
   badge: {
+    maxWidth: "100%",
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
@@ -223,6 +229,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   badgeText: {
+    flexShrink: 1,
     ...TYPE.footnoteEmphasized,
   },
   conditionRow: {

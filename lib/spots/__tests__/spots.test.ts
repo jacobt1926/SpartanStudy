@@ -408,6 +408,7 @@ describe("filters", () => {
       "msu-library-2w-quiet",
       "wells-hall-b-alcove",
       "brody-lower-study",
+      "union-quiet-lounge",
     ]);
 
     const casual = filterSpots(studyspots, conditions, schedules, {

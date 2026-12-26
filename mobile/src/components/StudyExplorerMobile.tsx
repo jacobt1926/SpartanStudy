@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, StyleSheet, View } from "react-native";
+import { Animated, BackHandler, Keyboard, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DEFAULT_FILTERS } from "@/lib/spots/constants";
 import {
@@ -10,9 +10,9 @@ import {
   type SpotGroup,
 } from "@/lib/spots/buildings";
 import { countActiveFilters, filterSpots } from "@/lib/spots/filters";
-import { deriveCurrentCondition } from "@/lib/spots/observations";
+import { getExplorerCondition } from "@/lib/spots/observations";
 import { spotRepository } from "@/lib/spots/repository";
-import { evaluateSpotSchedule } from "@/lib/spots/schedule";
+import { evaluateStudyWindow } from "@/lib/spots/schedule";
 import type {
   CurrentConditionSummary,
   ObservationEvent,
@@ -44,7 +44,9 @@ import {
   WelcomeCard,
 } from "./WelcomeCard";
 
-import { toggleBookmark, updateDeck, type DeckPosition } from "@/lib/spots/deck";
+import { useSavedSpots } from "../hooks/useSavedSpots";
+import { orderSpots } from "@/lib/spots/discovery";
+import { updateDeck, type DeckPosition } from "@/lib/spots/deck";
 import { Shortlist } from "./RecommendationDeck";
 
 import { openDirectionsToSpot } from "../utils/spotFormatting";
@@ -59,7 +61,12 @@ export function StudyExplorerMobile() {
   const initialSpots = useMemo(() => spotRepository.getAllSpots(), []);
 
   const [deck, setDeck] = useState<Deck | null>(null);
-  const [savedIds, setSavedIds] = useState<string[]>([]);
+  const saves = useSavedSpots(initialSpots);
+  const { savedIds, toggleSaved } = saves;
+  const savedSpots = useMemo(() => {
+    const catalog = new Map(initialSpots.map(spot => [spot.id, spot]));
+    return savedIds.slice().reverse().flatMap(id => catalog.get(id) ?? []);
+  }, [initialSpots, savedIds]);
   const [reviewing, setReviewing] = useState(false);
   const deckSpot = deck?.spots[deck.index];
   const finished = Boolean(deck && !deckSpot);
@@ -117,23 +124,18 @@ export function StudyExplorerMobile() {
     [nowMs],
   );
 
-  const allObservations = useMemo(
-    () => [...recordedObservations, ...sampleObservations],
-    [recordedObservations, sampleObservations],
-  );
-
   const conditionsById = useMemo(() => {
     const map = new Map<string, CurrentConditionSummary>();
     for (const spot of initialSpots) {
-      map.set(spot.id, deriveCurrentCondition(spot, allObservations, nowMs));
+      map.set(spot.id, getExplorerCondition(spot, recordedObservations, sampleObservations, nowMs));
     }
     return map;
-  }, [initialSpots, allObservations, nowMs]);
+  }, [initialSpots, recordedObservations, sampleObservations, nowMs]);
 
   const schedulesById = useMemo(() => {
     const map = new Map<string, ScheduleEvaluation>();
     for (const spot of initialSpots) {
-      map.set(spot.id, evaluateSpotSchedule(spot, nowMs));
+      map.set(spot.id, evaluateStudyWindow(spot, nowMs));
     }
     return map;
   }, [initialSpots, nowMs]);
@@ -143,12 +145,16 @@ export function StudyExplorerMobile() {
     [initialSpots, conditionsById, schedulesById, filters],
   );
 
-  // Keep a saved spot visible while inspecting it without changing the user's filters.
-  const [shortlistSpotId, setShortlistSpotId] = useState<string | null>(null);
+  const countMatches = (draft: SpotFilters) =>
+    filterSpots(initialSpots, conditionsById, schedulesById, draft).length;
+
+  // Keep the open sheet and its pin stable when hours or a check-in change
+  // the results. The list and the filter counts always use actual matches.
+  const inspectedId = viewMode === "map" ? deckSpot?.id ?? selectedSpotId : null;
   const mapSpots = useMemo(() => {
-    const extra = initialSpots.find(spot => spot.id === shortlistSpotId);
+    const extra = initialSpots.find(spot => spot.id === inspectedId);
     return extra && !filteredSpots.includes(extra) ? [...filteredSpots, extra] : filteredSpots;
-  }, [initialSpots, filteredSpots, shortlistSpotId]);
+  }, [initialSpots, filteredSpots, inspectedId]);
   const groups = useMemo(() => groupSpots(initialSpots, mapSpots), [initialSpots, mapSpots]);
   const building = groups.find((group) => group.id === buildingId);
   useEffect(() => {
@@ -167,8 +173,10 @@ export function StudyExplorerMobile() {
     return getBuildingFloorIdForSpotFloor(model, floorName(spot));
   };
   const selectGroup = (group: SpotGroup | null) => {
+    if (group && group.matches.some(spot => spot.id === inspectedId && !filteredSpots.includes(spot))) {
+      return;
+    }
     setDeck(null);
-    setShortlistSpotId(null);
     const singleSpot = group?.spots.length === 1 ? group.anchor : null;
     setBuildingId(group && group.spots.length > 1 ? group.id : null);
     setSelectedSpotId(singleSpot ? singleSpot.id : null);
@@ -182,12 +190,6 @@ export function StudyExplorerMobile() {
     [filters],
   );
 
-  const visibleSelectedSpotId = mapSpots.some(
-    (spot) => spot.id === selectedSpotId,
-  )
-    ? selectedSpotId
-    : null;
-
   const buildingSpot =
     building && selectedSpotId
       ? building.spots.find((spot) => spot.id === selectedSpotId) ?? null
@@ -197,7 +199,7 @@ export function StudyExplorerMobile() {
     deckSpot ??
     buildingSpot ??
     building?.matches[0] ??
-    mapSpots.find((spot) => spot.id === visibleSelectedSpotId) ??
+    mapSpots.find((spot) => spot.id === selectedSpotId) ??
     null;
   const selectedCondition = selectedSpot
     ? conditionsById.get(selectedSpot.id)
@@ -345,7 +347,6 @@ export function StudyExplorerMobile() {
   const handleShowOnMap = (spotId: string) => {
     setDeck(null);
     setReviewing(false);
-    setShortlistSpotId(reviewing || finished ? spotId : null);
     const spot = initialSpots.find((entry) => entry.id === spotId);
     setBuildingId(null);
     setBuildingFloor(null);
@@ -370,8 +371,9 @@ export function StudyExplorerMobile() {
       : filteredSpots;
     if (!targetSpots.length) return;
     selectGroup(null);
-    setDeck({ spots: targetSpots, index: 0, navigating: false });
-    setSpotModelFloorId(resolveSpotModelFloorId(targetSpots[0]));
+    const ordered = orderSpots(targetSpots, schedulesById);
+    setDeck({ spots: ordered, index: 0, navigating: false });
+    setSpotModelFloorId(resolveSpotModelFloorId(ordered[0]));
   };
 
   const moveDeck = (action: "go" | "skip" | "undo") => {
@@ -391,14 +393,38 @@ export function StudyExplorerMobile() {
     selectGroup(null);
   };
 
+  useEffect(() => {
+    const listener = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (viewMode === "list") {
+        setViewMode("map");
+      } else if (buildingSpot) {
+        setSelectedSpotId(null);
+        setSpotModelFloorId(null);
+      } else if (hasActiveSpotEntry) {
+        handleCloseSheet();
+      } else if (isWelcomeExpanded) {
+        setWelcomeCollapseSignal(n => n + 1);
+      } else {
+        return false;
+      }
+      return true;
+    });
+    return () => listener.remove();
+  });
+
   return (
     <View style={styles.shell}>
       <DiscoveryHeader
+        savedCount={savedIds.length}
+        onReview={() => {
+          Keyboard.dismiss();
+          setReviewing(true);
+        }}
         viewMode={viewMode}
         onViewModeChange={(mode) => {
+          Keyboard.dismiss();
           if (mode !== "map") {
-            setDeck(null);
-            setShortlistSpotId(null);
+            selectGroup(null);
           }
           setViewMode(mode);
         }}
@@ -441,20 +467,15 @@ export function StudyExplorerMobile() {
             setViewMode("map");
           }}
           spots={filteredSpots}
-          selectedSpotId={visibleSelectedSpotId}
-          conditionsById={conditionsById}
-          hoursFilter={filters.hoursFilter}
-          includeUnknown={filters.includeUnknown}
+          schedules={schedulesById}
+          saves={saves}
+          filters={filters}
+          onChangeFilters={setFilters}
+          onOpenFilters={() => setIsFilterOpen(true)}
           onSelectAndOpenDetails={(spotId) => {
-            setBuildingId(null);
-            setSelectedSpotId(spotId);
             setDetailSpotId(spotId);
           }}
           onShowOnMap={handleShowOnMap}
-          onEnableUnknown={() =>
-            setFilters((prev) => ({ ...prev, includeUnknown: true }))
-          }
-          onResetFilters={() => setFilters(DEFAULT_FILTERS)}
         />
       )}
 
@@ -479,12 +500,13 @@ export function StudyExplorerMobile() {
 
       {viewMode === "map" && (
         <SpotBottomSheet
+          saves={saves}
           deck={deck && deckSpot ? {
             index: deck.index,
             total: deck.spots.length,
             bookmarked: savedIds.includes(deckSpot.id),
             navigating: deck.navigating,
-            onBookmark: () => setSavedIds(ids => toggleBookmark(ids, deckSpot.id)),
+            onBookmark: () => toggleSaved(deckSpot.id),
             onChoose: go => moveDeck(go ? "go" : "skip"),
             onUndo: undoSwipe,
           } : undefined}
@@ -524,7 +546,10 @@ export function StudyExplorerMobile() {
       {showWelcomeCard && (
         <WelcomeCard
           filters={filters}
-          matchCount={filteredSpots.length}
+          matches={filteredSpots}
+          schedules={schedulesById}
+          countMatches={countMatches}
+          onOpenSpot={handleShowOnMap}
           activeFilterCount={activeFilterCount}
           headerBottom={headerBottom}
           visibleHeight={welcomeVisibleHeight}
@@ -532,8 +557,6 @@ export function StudyExplorerMobile() {
           onChangeFilters={setFilters}
           onOpenAllFilters={() => setIsFilterOpen(true)}
           onStartDeck={startDeck}
-          savedCount={savedIds.length}
-          onReview={() => setReviewing(true)}
           onPeekHeightChange={setWelcomePeekHeight}
           onExpandedChange={setIsWelcomeExpanded}
         />
@@ -541,10 +564,12 @@ export function StudyExplorerMobile() {
 
       {(reviewing || finished) && (
         <Shortlist
-          spots={initialSpots.filter(spot => savedIds.includes(spot.id))}
+          spots={savedSpots}
+          saves={saves}
+          schedules={schedulesById}
+          canRestart={filteredSpots.length > 0}
           finished={finished}
           onOpen={handleShowOnMap}
-          onRemove={id => setSavedIds(savedIds.filter(saved => saved !== id))}
           onRestart={() => startDeck()}
           onFilters={() => {
             setDeck(null);
@@ -561,12 +586,13 @@ export function StudyExplorerMobile() {
       <FilterModal
         isOpen={isFilterOpen}
         filters={filters}
-        matchCount={filteredSpots.length}
+        countMatches={countMatches}
         onChange={setFilters}
         onClose={() => setIsFilterOpen(false)}
       />
 
       <SpotDetailModal
+        saves={saves}
         spot={detailSpot}
         condition={detailCondition}
         schedule={detailSchedule}

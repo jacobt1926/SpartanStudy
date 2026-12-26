@@ -72,6 +72,7 @@ export type CoordinateAccuracy =
 
 export type VerificationStatus =
   | "verified"
+  | "source_checked"
   | "sample_unverified"
   | "needs_reverification";
 
@@ -211,6 +212,7 @@ export type ConfidenceLabel = "low" | "medium" | "high" | "none";
 export type FreshnessBucket = "recent" | "aging" | "expired" | "none";
 
 export type CurrentConditionSummary = {
+  source?: "personal" | "sample";
   occupancy: OccupancyLevel;
   noise: NoiseLevel;
   evidenceType: ConditionEvidenceType;
@@ -228,6 +230,10 @@ export type CurrentConditionSummary = {
 export type ScheduleStatus = "open" | "closed" | "unknown";
 
 export type ScheduleEvaluation = {
+  /** Whole minutes continuously open from now, capped at the planning horizon. */
+  studyMinutes?: number;
+  /** The confirmed window ends because later hours are unknown. */
+  studyWindowUncertain?: boolean;
   status: ScheduleStatus;
   label: string;
   detail: string;
@@ -235,7 +241,7 @@ export type ScheduleEvaluation = {
 
 export type OccupancyFilter = "any" | "empty_or_low" | "up_to_moderate";
 
-export type HoursFilter = "all" | "open" | "closed";
+export type HoursFilter = "all" | "open" | "closed" | "hour" | "two_hours";
 
 export type StudyVibe =
   | "lock_in"

@@ -6,10 +6,11 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import * as Haptics from "expo-haptics";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type {
   CurrentConditionSummary,
@@ -20,9 +21,11 @@ import type {
 import { useAccessibilityPreferences } from "../hooks/useAccessibilityPreferences";
 import { COLORS, SPACING, TYPE } from "../theme";
 import { ScheduleBadge, SpotAttributeChips } from "./SpotBadges";
+import { SaveButton, type SaveControls } from "./SaveButton";
 import { SpotDetailsContent } from "./SpotDetailsContent";
 
 type SpotDetailModalProps = {
+  saves: SaveControls;
   spot: StudySpot | null;
   condition?: CurrentConditionSummary;
   schedule?: ScheduleEvaluation;
@@ -40,6 +43,7 @@ type DetailEntry = {
 };
 
 export function SpotDetailModal({
+  saves,
   spot,
   condition,
   schedule,
@@ -50,6 +54,8 @@ export function SpotDetailModal({
   onAddObservation,
 }: SpotDetailModalProps) {
   const insets = useSafeAreaInsets();
+  const { fontScale, height } = useWindowDimensions();
+  const smallHeader = fontScale > 1.25 || height < 680;
   const { reduceMotion, increaseContrast } = useAccessibilityPreferences();
   const activeEntry: DetailEntry | null =
     spot && condition && schedule ? { spot, condition, schedule } : null;
@@ -99,13 +105,13 @@ export function SpotDetailModal({
             <View style={[styles.header, { borderBottomColor: dividerColor }]}>
               <View style={styles.headerTop}>
                 <View style={styles.heading}>
-                  <Text style={styles.title}>{entry.spot.name}</Text>
-                  <Text style={styles.subtitle}>
-                    {entry.spot.buildingName} · {entry.spot.floorLabel} ·{" "}
-                    {entry.spot.campusArea}
-                  </Text>
+                  <Text accessibilityRole="header" style={styles.title}>{smallHeader ? "Spot details" : entry.spot.name}</Text>
+                  {!smallHeader && <Text style={styles.subtitle}>
+                    {entry.spot.floorLabel} · {entry.spot.campusArea}
+                  </Text>}
                 </View>
 
+                <SaveButton spot={entry.spot} saves={saves} />
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Close spot details"
@@ -123,17 +129,6 @@ export function SpotDetailModal({
                 </Pressable>
               </View>
 
-              <View style={styles.statusRow}>
-                <ScheduleBadge
-                  schedule={entry.schedule}
-                  increaseContrast={increaseContrast}
-                />
-              </View>
-
-              <SpotAttributeChips
-                spot={entry.spot}
-                increaseContrast={increaseContrast}
-              />
             </View>
 
             <ScrollView
@@ -144,7 +139,18 @@ export function SpotDetailModal({
                 { paddingBottom: Math.max(insets.bottom, 16) + 28 },
               ]}
             >
+              {smallHeader && (
+                <View>
+                  <Text accessibilityRole="header" style={styles.title}>{entry.spot.name}</Text>
+                  <Text style={styles.subtitle}>{entry.spot.floorLabel} · {entry.spot.campusArea}</Text>
+                </View>
+              )}
+              <View style={styles.statusRow}>
+                <ScheduleBadge schedule={entry.schedule} increaseContrast={increaseContrast} />
+                <SpotAttributeChips spot={entry.spot} increaseContrast={increaseContrast} />
+              </View>
               <SpotDetailsContent
+                key={entry.spot.id}
                 spot={entry.spot}
                 condition={entry.condition}
                 schedule={entry.schedule}
@@ -188,7 +194,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-start",
     justifyContent: "space-between",
-    gap: SPACING.md,
+    gap: 4,
   },
   heading: {
     flex: 1,
@@ -225,6 +231,7 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.95 }],
   },
   body: {
+    gap: SPACING.md,
     paddingHorizontal: SPACING.xl,
     paddingTop: SPACING.lg,
   },

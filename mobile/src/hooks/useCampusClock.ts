@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import { AppState } from "react-native";
+
 const CLOCK_TICK_MS = 30_000;
 
 /**
@@ -13,7 +15,13 @@ export function useCampusClock(): number {
       setNowMs(Date.now());
     }, CLOCK_TICK_MS);
 
-    return () => clearInterval(timer);
+    const subscription = AppState.addEventListener("change", state => {
+      if (state === "active") setNowMs(Date.now());
+    });
+    return () => {
+      clearInterval(timer);
+      subscription.remove();
+    };
   }, []);
 
   return nowMs;

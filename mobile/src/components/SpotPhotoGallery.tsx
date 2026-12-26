@@ -15,7 +15,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import * as Haptics from "expo-haptics";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getDisplayPhotos, selectPrimaryPhoto } from "@/lib/spots/photos";
 import type { SpotPhoto, StudySpot } from "@/lib/spots/types";

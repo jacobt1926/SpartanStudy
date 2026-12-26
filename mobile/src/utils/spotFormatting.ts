@@ -1,4 +1,5 @@
-import { Alert, Linking, Platform } from "react-native";
+import { Alert, Linking, Platform, Share } from "react-native";
+import { spotShareMessage } from "@/lib/spots/discovery";
 import { formatAgeLabel } from "@/lib/spots/observations";
 import type { CurrentConditionSummary, StudySpot } from "@/lib/spots/types";
 
@@ -52,15 +53,18 @@ export async function openDirectionsToSpot(spot: StudySpot): Promise<void> {
   }
 }
 
-export async function openBookingUrl(url: string): Promise<void> {
+export async function openSpotLink(url: string): Promise<void> {
   try {
-    const supported = await Linking.canOpenURL(url);
-    if (!supported) {
-      Alert.alert("Booking link unavailable", `Visit ${url} in your browser to book.`);
-      return;
-    }
     await Linking.openURL(url);
   } catch {
-    Alert.alert("Unable to open booking page", `Visit ${url} in your browser to book.`);
+    Alert.alert("Unable to open page", `Visit ${url} in your browser.`);
+  }
+}
+
+export async function shareSpot(spot: StudySpot) {
+  try {
+    await Share.share({ title: spot.name, message: spotShareMessage(spot) });
+  } catch {
+    Alert.alert("Couldn’t share this spot", "Please try again.");
   }
 }
