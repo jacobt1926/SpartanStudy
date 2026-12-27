@@ -48,10 +48,12 @@ export function ScheduleBadge({
   schedule,
   increaseContrast = false,
   compact = false,
+  statusOnly = false,
 }: {
   schedule: ScheduleEvaluation;
   increaseContrast?: boolean;
   compact?: boolean;
+  statusOnly?: boolean;
 }) {
   const palette =
     (schedule.studyMinutes ?? 60) < 30
@@ -78,7 +80,15 @@ export function ScheduleBadge({
           };
 
   const headline = scheduleHeadline(schedule);
-  const label = compact ? headline.replace(/ now$/i, "") : headline;
+  const label = statusOnly
+    ? schedule.status === "open"
+      ? "Open"
+      : schedule.status === "closed"
+        ? "Closed"
+        : "Unknown"
+    : compact
+      ? headline.replace(/ now$/i, "")
+      : headline;
 
   return (
     <View

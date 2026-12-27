@@ -79,18 +79,16 @@ export function DeckActions({ deck, choose, x }: {
   choose: (go: boolean) => void;
   x: Animated.Value;
 }) {
-  const { width, fontScale } = useWindowDimensions();
-  const compact = width < 370 || fontScale > 1.2;
+  const { fontScale } = useWindowDimensions();
   if (deck.navigating) {
     return (
       <View style={[styles.row, fontScale > 1.4 && styles.wrap]}>
         <Pressable accessibilityRole="button" onPress={() => deck.onChoose(false)} style={[styles.action, styles.button]}>
           <Text style={styles.label}>Find another spot</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Reopen walking directions in Maps"
+        <Pressable accessibilityRole="button" accessibilityLabel="Go Study, reopen walking directions"
           onPress={() => deck.onChoose(true)} style={[styles.button, styles.maps]}>
-          <Ionicons name="navigate" size={16} color={COLORS.statusOpenText} />
-          <Text style={styles.label}>Maps</Text>
+          <Text style={styles.label}>Go Study</Text>
         </Pressable>
       </View>
     );
@@ -102,33 +100,31 @@ export function DeckActions({ deck, choose, x }: {
   });
   return (
     <View style={styles.deckControls}>
-      <View accessibilityRole="progressbar" accessible
-        accessibilityLabel="Study spots"
-        accessibilityValue={{ min: 1, max: deck.total, now: deck.index + 1, text: `Spot ${deck.index + 1} of ${deck.total}` }}
-        style={styles.progressTrack}>
-        <View style={[styles.progressFill, { width: `${100 * (deck.index + 1) / deck.total}%` }]} />
-      </View>
       <View style={styles.row}>
       <Pressable accessibilityRole="button" accessibilityLabel="Undo last swipe"
         disabled={!deck.index} onPress={deck.onUndo} style={styles.icon}>
-        <Ionicons name="arrow-undo-outline" size={19} color={deck.index ? COLORS.white : COLORS.separatorHighContrast} />
+        <Ionicons name="arrow-back" size={19} color={deck.index ? COLORS.white : COLORS.separatorHighContrast} />
       </Pressable>
       <Animated.View style={[styles.action, { backgroundColor: highlight(false) }]}>
         <Pressable accessibilityRole="button" onPress={() => choose(false)} style={styles.button}>
-          {!compact && <Ionicons name="arrow-back" size={16} color={COLORS.statusClosedText} />}
           <Text style={styles.label}>Skip</Text>
         </Pressable>
       </Animated.View>
-      {!compact && <Text accessibilityLiveRegion="polite" style={styles.meta}>{deck.index + 1}/{deck.total}</Text>}
+      <Text
+        accessibilityLiveRegion="polite"
+        accessibilityLabel={`Spot ${deck.index + 1} of ${deck.total}`}
+        style={styles.meta}
+      >
+        {deck.index + 1}/{deck.total}
+      </Text>
       <Animated.View style={[styles.action, { backgroundColor: highlight(true) }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Let’s go, open walking directions in Maps" onPress={() => choose(true)} style={styles.button}>
-          <Text style={styles.label}>Maps</Text>
-          {!compact && <Ionicons name="navigate" size={16} color={COLORS.statusOpenText} />}
+        <Pressable accessibilityRole="button" accessibilityLabel="Go Study, open walking directions" onPress={() => choose(true)} style={styles.button}>
+          <Text style={styles.label}>Go Study</Text>
         </Pressable>
       </Animated.View>
-      <Pressable accessibilityRole="button" accessibilityLabel={deck.bookmarked ? "Remove bookmark" : "Bookmark spot"}
-        accessibilityState={{ selected: deck.bookmarked }} onPress={deck.onBookmark} style={styles.icon}>
-        <Ionicons name={deck.bookmarked ? "bookmark" : "bookmark-outline"} size={21} color={COLORS.brandGlow} />
+      <Pressable accessibilityRole="button" accessibilityLabel="Skip to next spot"
+        onPress={() => choose(false)} style={styles.icon}>
+        <Ionicons name="arrow-forward" size={19} color={COLORS.white} />
       </Pressable>
       </View>
     </View>
@@ -229,8 +225,6 @@ export function Shortlist({ spots, schedules, saves, finished, canRestart, onClo
 
 const styles = StyleSheet.create({
   deckControls: { gap: 10 },
-  progressTrack: { height: 3, backgroundColor: COLORS.surfaceControlPressed, borderRadius: 2, overflow: "hidden" },
-  progressFill: { height: 3, borderRadius: 2, backgroundColor: COLORS.brandGlow },
   wrap: { flexWrap: "wrap" },
   row: { flexDirection: "row", gap: 6, alignItems: "center" },
   maps: { backgroundColor: COLORS.accentTint, paddingHorizontal: 16, borderRadius: RADII.pill },

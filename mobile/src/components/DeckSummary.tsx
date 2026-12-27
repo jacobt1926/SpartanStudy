@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-n
 import * as Location from "expo-location";
 import { distanceMetres, walkMinutes } from "@/lib/spots/discovery";
 import { ACCESS_LABELS } from "@/lib/spots/constants";
-import type { CurrentConditionSummary, StudySpot } from "@/lib/spots/types";
+import type { StudySpot } from "@/lib/spots/types";
 import { COLORS, TYPE } from "../theme";
 import { formatCapacity } from "../utils/spotFormatting";
 
@@ -25,9 +25,8 @@ function useWalkEstimate(spot: StudySpot, navigating: boolean) {
   return walkMinutes(distanceMetres(origin, spot));
 }
 
-export function DeckSummary({ spot, condition, navigating }: {
+export function DeckSummary({ spot, navigating }: {
   spot: StudySpot;
-  condition: CurrentConditionSummary;
   navigating: boolean;
 }) {
   const { height, fontScale } = useWindowDimensions();
@@ -38,7 +37,6 @@ export function DeckSummary({ spot, condition, navigating }: {
     minutes && !navigating && `~${minutes} min walk`,
     ...access,
     spot.bookingUrl && "Check availability before leaving",
-    spot.isSampleData && "Sample listing",
     !navigating && capacity !== "Unknown" && capacity,
   ].filter(Boolean).join(" \u00b7 ");
 
@@ -47,9 +45,6 @@ export function DeckSummary({ spot, condition, navigating }: {
       contentContainerStyle={styles.content}>
       {navigating && <Text style={styles.highlight}>Your destination</Text>}
       {!!facts && <Text style={styles.primary}>{facts}</Text>}
-      {!navigating && (
-        <Text style={styles.secondary}>{condition.source === "personal" ? "Your check-in · " : condition.source === "sample" ? "Sample data · " : ""}{condition.statusLabel}</Text>
-      )}
       {!navigating && spot.amenitiesNote && (
         <Text style={styles.secondary} numberOfLines={2}>{spot.amenitiesNote}</Text>
       )}
@@ -59,16 +54,12 @@ export function DeckSummary({ spot, condition, navigating }: {
           <Text style={styles.secondary}>Unverified directions. Check signs on site.</Text>
         )}
       </View>}
-      {!navigating && (
-        <Text style={styles.hint}>Swipe left to skip or right for walking directions.</Text>
-      )}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   content: { gap: 5 },
-  hint: { ...TYPE.footnote, color: COLORS.textMuted, marginTop: 4 },
   highlight: { ...TYPE.footnoteEmphasized, color: COLORS.statusOpenText },
   primary: { ...TYPE.subhead, color: COLORS.textPrimary },
   secondary: { ...TYPE.footnote, color: COLORS.textSecondary },

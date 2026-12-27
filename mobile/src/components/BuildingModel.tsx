@@ -167,9 +167,10 @@ export function BuildingMapOverlay({
   const halfCenterY = topBound + halfSpace / 2;
 
   const visualModelRatio = 0.72;
+  const minPeekScale = hasHalfDetent ? 0.68 : 0.52;
   const peekScale = Math.min(
     1,
-    Math.max(0.68, peekSpace / (refCanvasHeight * visualModelRatio)),
+    Math.max(minPeekScale, peekSpace / (refCanvasHeight * visualModelRatio)),
   );
   const halfScale = hasHalfDetent
     ? Math.min(

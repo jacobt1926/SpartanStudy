@@ -13,8 +13,6 @@ import * as Haptics from "expo-haptics";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type {
-  CurrentConditionSummary,
-  ObservationEvent,
   ScheduleEvaluation,
   StudySpot,
 } from "@/lib/spots/types";
@@ -27,38 +25,33 @@ import { SpotDetailsContent } from "./SpotDetailsContent";
 type SpotDetailModalProps = {
   saves: SaveControls;
   spot: StudySpot | null;
-  condition?: CurrentConditionSummary;
   schedule?: ScheduleEvaluation;
   nowMs?: number;
   showOnMapButton: boolean;
   onClose: () => void;
   onShowOnMap: () => void;
-  onAddObservation: (event: ObservationEvent) => void;
 };
 
 type DetailEntry = {
   spot: StudySpot;
-  condition: CurrentConditionSummary;
   schedule: ScheduleEvaluation;
 };
 
 export function SpotDetailModal({
   saves,
   spot,
-  condition,
   schedule,
   nowMs,
   showOnMapButton,
   onClose,
   onShowOnMap,
-  onAddObservation,
 }: SpotDetailModalProps) {
   const insets = useSafeAreaInsets();
   const { fontScale, height } = useWindowDimensions();
   const smallHeader = fontScale > 1.25 || height < 680;
   const { reduceMotion, increaseContrast } = useAccessibilityPreferences();
   const activeEntry: DetailEntry | null =
-    spot && condition && schedule ? { spot, condition, schedule } : null;
+    spot && schedule ? { spot, schedule } : null;
   const [cachedEntry, setCachedEntry] = useState<DetailEntry | null>(
     activeEntry,
   );
@@ -66,7 +59,6 @@ export function SpotDetailModal({
   if (
     activeEntry &&
     (cachedEntry?.spot !== activeEntry.spot ||
-      cachedEntry.condition !== activeEntry.condition ||
       cachedEntry.schedule !== activeEntry.schedule)
   ) {
     setCachedEntry(activeEntry);
@@ -152,12 +144,10 @@ export function SpotDetailModal({
               <SpotDetailsContent
                 key={entry.spot.id}
                 spot={entry.spot}
-                condition={entry.condition}
                 schedule={entry.schedule}
                 nowMs={nowMs}
                 showOnMapButton={showOnMapButton}
                 onShowOnMap={onShowOnMap}
-                onAddObservation={onAddObservation}
               />
             </ScrollView>
           </>

@@ -19,8 +19,6 @@ import * as Haptics from "expo-haptics";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type {
-  CurrentConditionSummary,
-  ObservationEvent,
   ScheduleEvaluation,
   StudySpot,
 } from "@/lib/spots/types";
@@ -104,7 +102,6 @@ export function getSheetPeekVisibleHeight(bottomInset: number): number {
 
 type SheetEntry = {
   spot: StudySpot;
-  condition: CurrentConditionSummary;
   schedule: ScheduleEvaluation;
 };
 
@@ -116,19 +113,19 @@ type SpotBottomSheetProps = {
   onBuildingFloorChange?: (floor: string | null) => void;
   showAllBuildingSpots?: boolean;
   onShowAllBuildingSpotsChange?: (showAll: boolean) => void;
+  activeBuildingSpotId?: string | null;
+  onActiveBuildingSpotChange?: (spotId: string) => void;
   schedules: Map<string, ScheduleEvaluation>;
   nowMs?: number;
   onOpenSpot: (id: string) => void;
   onBack?: () => void;
   spot: StudySpot | null;
-  condition?: CurrentConditionSummary;
   schedule?: ScheduleEvaluation;
   sheetVisibleHeight: Animated.Value;
   hasExpandedMapOverlay?: boolean;
   onPeekHeightChange?: (height: number) => void;
   onDetentChange?: (detent: SheetDetent) => void;
   onDismissComplete?: () => void;
-  onAddObservation: (event: ObservationEvent) => void;
   onClose: () => void;
 };
 
@@ -140,19 +137,19 @@ export function SpotBottomSheet({
   onBuildingFloorChange,
   showAllBuildingSpots,
   onShowAllBuildingSpotsChange,
+  activeBuildingSpotId,
+  onActiveBuildingSpotChange,
   schedules,
   nowMs,
   onOpenSpot,
   onBack,
   spot,
-  condition,
   schedule,
   sheetVisibleHeight,
   hasExpandedMapOverlay = false,
   onPeekHeightChange,
   onDetentChange,
   onDismissComplete,
-  onAddObservation,
   onClose,
 }: SpotBottomSheetProps) {
   const { width: screenWidth, height: screenHeight, fontScale } = useWindowDimensions();
@@ -166,13 +163,12 @@ export function SpotBottomSheet({
   const [isScrolledFromTop, setIsScrolledFromTop] = useState(false);
 
   const activeEntry: SheetEntry | null =
-    spot && condition && schedule ? { spot, condition, schedule } : null;
+    spot && schedule ? { spot, schedule } : null;
   const [displayEntry, setDisplayEntry] = useState<SheetEntry | null>(activeEntry);
 
   if (
     activeEntry &&
     (displayEntry?.spot !== activeEntry.spot ||
-      displayEntry.condition !== activeEntry.condition ||
       displayEntry.schedule !== activeEntry.schedule)
   ) {
     setDisplayEntry(activeEntry);
@@ -191,28 +187,28 @@ export function SpotBottomSheet({
   );
   const sheetHeight = Math.round(screenHeight * 0.88);
   const basePeekHeight = getSheetPeekVisibleHeight(insets.bottom);
-  const compactBuildingPeek = Boolean(building && hasExpandedMapOverlay);
-  const showBuildingListAtPeek = Boolean(building && !compactBuildingPeek);
-  const peekVisibleHeight = showBuildingListAtPeek
-    ? Math.max(
-        Math.min(sheetHeight * 0.78, screenHeight * 0.48),
-        measuredPeekHeight > 0 ? measuredPeekHeight + Math.max(insets.bottom, 12) : 0,
-      )
-    : measuredPeekHeight > 0
-      ? measuredPeekHeight
-      : basePeekHeight;
-  const candidateHalfHeight = Math.round(screenHeight * 0.5);
-  const halfVisibleHeight =
-    candidateHalfHeight > peekVisibleHeight + 80 &&
-    candidateHalfHeight < sheetHeight - 80
+  const isBuildingMenu = Boolean(building);
+  const buildingHalfHeight = Math.round(screenHeight * 0.5);
+  const peekVisibleHeight =
+    measuredPeekHeight > 0 ? measuredPeekHeight : basePeekHeight;
+  const candidateHalfHeight = buildingHalfHeight;
+  const halfVisibleHeight = isBuildingMenu
+    ? buildingHalfHeight
+    : candidateHalfHeight > peekVisibleHeight + 80 &&
+        candidateHalfHeight < sheetHeight - 80
       ? candidateHalfHeight
       : null;
+  const effectivePeekHeight = isBuildingMenu
+    ? buildingHalfHeight
+    : peekVisibleHeight;
 
   const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const currentVisibleHeightRef = useRef(SHEET_DISMISSED_HEIGHT);
-  const dragStartVisibleHeightRef = useRef(peekVisibleHeight);
+  const dragStartVisibleHeightRef = useRef(effectivePeekHeight);
   const detentRef = useRef<SheetDetent>(detent);
   const isExpandedRef = useRef(isExpanded);
+  const isBuildingMenuRef = useRef(isBuildingMenu);
+  const buildingHalfHeightRef = useRef(buildingHalfHeight);
   const sheetHeightRef = useRef(sheetHeight);
   const halfVisibleHeightRef = useRef<number | null>(halfVisibleHeight);
   const peekVisibleHeightRef = useRef(peekVisibleHeight);
@@ -228,9 +224,12 @@ export function SpotBottomSheet({
   const prevSpotIdRef = useRef<string | null>(null);
   const scrollOffsetYRef = useRef(0);
   const isScrolledFromTopRef = useRef(false);
+  const listGestureStartedAtTopRef = useRef(true);
 
   detentRef.current = detent;
   isExpandedRef.current = isExpanded;
+  isBuildingMenuRef.current = isBuildingMenu;
+  buildingHalfHeightRef.current = buildingHalfHeight;
   sheetHeightRef.current = sheetHeight;
   halfVisibleHeightRef.current = halfVisibleHeight;
   peekVisibleHeightRef.current = peekVisibleHeight;
@@ -242,6 +241,9 @@ export function SpotBottomSheet({
   isScrolledFromTopRef.current = isScrolledFromTop;
 
   const getDetentHeight = useCallback((targetDetent: SheetDetent) => {
+    if (isBuildingMenuRef.current) {
+      return buildingHalfHeightRef.current;
+    }
     if (targetDetent === "full") {
       return sheetHeightRef.current;
     }
@@ -252,8 +254,8 @@ export function SpotBottomSheet({
   }, []);
 
   useEffect(() => {
-    onPeekHeightChange?.(peekVisibleHeight);
-  }, [peekVisibleHeight, onPeekHeightChange]);
+    onPeekHeightChange?.(effectivePeekHeight);
+  }, [effectivePeekHeight, onPeekHeightChange]);
 
   useEffect(() => {
     onDetentChange?.(detent);
@@ -342,15 +344,18 @@ export function SpotBottomSheet({
         activeDragSourceRef.current = null;
         wasDismissingOnGrantRef.current = false;
 
-        const initialDetent: SheetDetent = hasBackRef.current
-          ? halfVisibleHeightRef.current !== null
-            ? "half"
-            : "full"
-          : "peek";
+        const initialDetent: SheetDetent = isBuildingMenuRef.current
+          ? "half"
+          : hasBackRef.current
+            ? halfVisibleHeightRef.current !== null
+              ? "half"
+              : "full"
+            : "peek";
 
         setDetent(initialDetent);
         scrollOffsetYRef.current = 0;
         isScrolledFromTopRef.current = false;
+        listGestureStartedAtTopRef.current = true;
         setIsScrolledFromTop(false);
         scrollViewRef.current?.scrollTo({ y: 0, animated: false });
         animateTo(getDetentHeight(initialDetent));
@@ -379,6 +384,7 @@ export function SpotBottomSheet({
     activeSpotId,
     hasDisplayEntry,
     peekVisibleHeight,
+    buildingHalfHeight,
     animateTo,
     getDetentHeight,
     startDismissAnimation,
@@ -398,10 +404,12 @@ export function SpotBottomSheet({
   );
 
   const expand = useCallback(() => {
+    if (isBuildingMenuRef.current) return;
     snapToDetent("full", sheetHeightRef.current);
   }, [snapToDetent]);
 
   const collapseToPeek = useCallback(() => {
+    if (isBuildingMenuRef.current) return;
     snapToDetent("peek", peekVisibleHeightRef.current);
   }, [snapToDetent]);
 
@@ -431,12 +439,12 @@ export function SpotBottomSheet({
     },
     onPanResponderMove: (_: unknown, gesture: PanResponderGestureState) => {
       if (activeDragSourceRef.current !== source) return;
+      const maxHeight = isBuildingMenuRef.current
+        ? buildingHalfHeightRef.current
+        : sheetHeightRef.current;
       const next = Math.max(
         SHEET_DISMISSED_HEIGHT,
-        Math.min(
-          sheetHeightRef.current,
-          dragStartVisibleHeightRef.current - gesture.dy,
-        ),
+        Math.min(maxHeight, dragStartVisibleHeightRef.current - gesture.dy),
       );
       currentVisibleHeightRef.current = next;
       sheetVisibleHeight.setValue(next);
@@ -445,6 +453,16 @@ export function SpotBottomSheet({
       if (activeDragSourceRef.current !== source) return;
       activeDragSourceRef.current = null;
       wasDismissingOnGrantRef.current = false;
+      if (isBuildingMenuRef.current) {
+        const shouldDismiss =
+          gesture.dy > 80 || (gesture.dy > 28 && gesture.vy > 0.6);
+        if (shouldDismiss) {
+          dismiss();
+        } else {
+          snapToDetent("half", buildingHalfHeightRef.current);
+        }
+        return;
+      }
       const result = resolveSnapTarget({
         currentHeight: currentVisibleHeightRef.current,
         startHeight: dragStartVisibleHeightRef.current,
@@ -494,20 +512,32 @@ export function SpotBottomSheet({
       onMoveShouldSetPanResponder: (_, gesture) =>
         canStartDrag() &&
         Math.abs(gesture.dy) > 6 &&
-        Math.abs(gesture.dy) > Math.abs(gesture.dx),
+        Math.abs(gesture.dy) > Math.abs(gesture.dx) &&
+        (!isBuildingMenuRef.current || gesture.dy > 0),
       ...createPanCallbacks("peek"),
     }),
   ).current;
 
-  // When scrolled to the top of details, capture downward swipes to drag the sheet
-  // instead of overscrolling the inner ScrollView.
+  const markListGestureStart = () => {
+    listGestureStartedAtTopRef.current = scrollOffsetYRef.current <= 1.5;
+  };
+
+  // Capture a downward swipe to drag the sheet only when the gesture began
+  // with the list already at the top. If the person is swiping back toward
+  // the top, keep the gesture on the list even after it reaches offset 0.
   const scrollPanResponder = useRef(
     PanResponder.create({
+      onStartShouldSetPanResponderCapture: () => {
+        markListGestureStart();
+        return false;
+      },
       onMoveShouldSetPanResponderCapture: (_, gesture) =>
         canStartDrag() &&
         Math.abs(gesture.dy) > Math.abs(gesture.dx) &&
-        (isExpandedRef.current
-          ? scrollOffsetYRef.current <= 1.5 && gesture.dy > 4
+        (isBuildingMenuRef.current || isExpandedRef.current
+          ? listGestureStartedAtTopRef.current &&
+            scrollOffsetYRef.current <= 1.5 &&
+            gesture.dy > 4
           : Math.abs(gesture.dy) > 6),
       ...createPanCallbacks("scroll"),
     }),
@@ -555,64 +585,89 @@ export function SpotBottomSheet({
     ? peekBottomRadius + floatingInset
     : 0;
 
-  const sheetAnimatedHeight = sheetVisibleHeight.interpolate({
-    inputRange: [peekVisibleHeight, maxSheetHeight],
-    outputRange: [peekVisibleHeight, sheetHeight],
-    extrapolate: "clamp",
-  });
-  const sheetTranslateY = sheetVisibleHeight.interpolate({
-    inputRange: [SHEET_DISMISSED_HEIGHT, peekVisibleHeight],
-    outputRange: [peekVisibleHeight - SHEET_DISMISSED_HEIGHT, 0],
-    extrapolate: "clamp",
-  });
-  const sheetBottom = sheetVisibleHeight.interpolate({
-    inputRange: [peekVisibleHeight, dockHeight],
-    outputRange: [floatingBottomInset, 0],
-    extrapolate: "clamp",
-  });
-  const sheetHorizontalInset = sheetVisibleHeight.interpolate({
-    inputRange: [peekVisibleHeight, dockHeight],
-    outputRange: [floatingHorizontalInset, 0],
-    extrapolate: "clamp",
-  });
+  const sheetAnimatedHeight = isBuildingMenu
+    ? buildingHalfHeight
+    : sheetVisibleHeight.interpolate({
+        inputRange: [peekVisibleHeight, maxSheetHeight],
+        outputRange: [peekVisibleHeight, sheetHeight],
+        extrapolate: "clamp",
+      });
+  const sheetTranslateY = isBuildingMenu
+    ? sheetVisibleHeight.interpolate({
+        inputRange: [SHEET_DISMISSED_HEIGHT, buildingHalfHeight],
+        outputRange: [buildingHalfHeight - SHEET_DISMISSED_HEIGHT, 0],
+        extrapolate: "clamp",
+      })
+    : sheetVisibleHeight.interpolate({
+        inputRange: [SHEET_DISMISSED_HEIGHT, peekVisibleHeight],
+        outputRange: [peekVisibleHeight - SHEET_DISMISSED_HEIGHT, 0],
+        extrapolate: "clamp",
+      });
+  const sheetBottom = isBuildingMenu
+    ? 0
+    : sheetVisibleHeight.interpolate({
+        inputRange: [peekVisibleHeight, dockHeight],
+        outputRange: [floatingBottomInset, 0],
+        extrapolate: "clamp",
+      });
+  const sheetHorizontalInset = isBuildingMenu
+    ? 0
+    : sheetVisibleHeight.interpolate({
+        inputRange: [peekVisibleHeight, dockHeight],
+        outputRange: [floatingHorizontalInset, 0],
+        extrapolate: "clamp",
+      });
   // Compensate inner padding as sheetHorizontalInset shrinks to 0 so the header
   // width stays constant and titles do not re-wrap between peek and half/full.
-  const peekHorizontalPadding = isRegularWidth
+  const peekHorizontalPadding = isBuildingMenu
     ? SPACING.xl
+    : isRegularWidth
+      ? SPACING.xl
+      : sheetVisibleHeight.interpolate({
+          inputRange: [peekVisibleHeight, dockHeight],
+          outputRange: [SPACING.lg, SPACING.lg + floatingHorizontalInset],
+          extrapolate: "clamp",
+        });
+  const sheetBottomRadius = isBuildingMenu
+    ? fullBottomRadius
     : sheetVisibleHeight.interpolate({
         inputRange: [peekVisibleHeight, dockHeight],
-        outputRange: [SPACING.lg, SPACING.lg + floatingHorizontalInset],
+        outputRange: [peekBottomRadius, fullBottomRadius],
         extrapolate: "clamp",
       });
-  const sheetBottomRadius = sheetVisibleHeight.interpolate({
-    inputRange: [peekVisibleHeight, dockHeight],
-    outputRange: [peekBottomRadius, fullBottomRadius],
-    extrapolate: "clamp",
-  });
-  const sheetSideBorderWidth = isRegularWidth
-    ? StyleSheet.hairlineWidth
-    : sheetVisibleHeight.interpolate({
-        inputRange: [peekVisibleHeight, dockHeight],
-        outputRange: [StyleSheet.hairlineWidth, 0],
-        extrapolate: "clamp",
-      });
+  const sheetSideBorderWidth = isBuildingMenu
+    ? isRegularWidth
+      ? StyleSheet.hairlineWidth
+      : 0
+    : isRegularWidth
+      ? StyleSheet.hairlineWidth
+      : sheetVisibleHeight.interpolate({
+          inputRange: [peekVisibleHeight, dockHeight],
+          outputRange: [StyleSheet.hairlineWidth, 0],
+          extrapolate: "clamp",
+        });
   const backdropStartHeight =
     hasExpandedMapOverlay && halfVisibleHeight !== null
       ? Math.min(halfVisibleHeight, maxSheetHeight - 1)
       : peekVisibleHeight;
-  const backdropOpacity = sheetVisibleHeight.interpolate({
-    inputRange: [backdropStartHeight, maxSheetHeight],
-    outputRange: [0, isRegularWidth ? 0.14 : 0.52],
-    extrapolate: "clamp",
-  });
+  const backdropOpacity = isBuildingMenu
+    ? 0
+    : sheetVisibleHeight.interpolate({
+        inputRange: [backdropStartHeight, maxSheetHeight],
+        outputRange: [0, isRegularWidth ? 0.14 : 0.52],
+        extrapolate: "clamp",
+      });
   const isBackdropInteractive =
+    !isBuildingMenu &&
     Boolean(activeEntry) &&
     (hasExpandedMapOverlay ? detent === "full" : isExpanded);
-  const contentRevealOpacity = sheetVisibleHeight.interpolate({
-    inputRange: [peekVisibleHeight, peekVisibleHeight + 28],
-    outputRange: [0, 1],
-    extrapolate: "clamp",
-  });
+  const contentRevealOpacity = isBuildingMenu
+    ? 1
+    : sheetVisibleHeight.interpolate({
+        inputRange: [peekVisibleHeight, peekVisibleHeight + 28],
+        outputRange: [0, 1],
+        extrapolate: "clamp",
+      });
 
   const useGlassChrome = Platform.OS === "ios" && !reduceTransparency;
   const sheetBorderColor = increaseContrast
@@ -702,31 +757,42 @@ export function SpotBottomSheet({
           onLayout={handlePeekLayout}
           style={[
             styles.peekSection,
+            isBuildingMenu && styles.peekSectionBuilding,
             { paddingHorizontal: peekHorizontalPadding },
-            isExpanded && {
+            !isBuildingMenu && isExpanded && {
               borderBottomWidth: StyleSheet.hairlineWidth,
               borderBottomColor: dividerColor,
             },
           ]}
         >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={
-              building
-                ? isExpanded
-                  ? "Collapse building spots"
-                  : "Expand building spots"
-                : isExpanded
+          {isBuildingMenu ? (
+            <View style={styles.handleWrap}>
+              <View style={styles.handle} />
+            </View>
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                isExpanded
                   ? "Collapse spot details"
                   : "Expand spot details"
-            }
-            accessibilityHint="Double tap or drag to resize the spot card"
-            hitSlop={{ top: 10, bottom: 10, left: 48, right: 48 }}
-            onPress={() => (isExpanded ? collapseToPeek() : expand())}
-            style={styles.handleWrap}
-          >
-            <View style={styles.handle} />
-          </Pressable>
+              }
+              accessibilityHint={
+                deck
+                  ? "Double tap or drag to resize the spot card. Swipe down to close."
+                  : "Double tap or drag to resize the spot card"
+              }
+              accessibilityActions={deck ? [{ name: "escape", label: "Close spot summary" }] : undefined}
+              onAccessibilityAction={deck ? (event) => {
+                if (event.nativeEvent.actionName === "escape") dismiss();
+              } : undefined}
+              hitSlop={{ top: 10, bottom: 10, left: 48, right: 48 }}
+              onPress={() => (isExpanded ? collapseToPeek() : expand())}
+              style={styles.handleWrap}
+            >
+              <View style={styles.handle} />
+            </Pressable>
+          )}
 
           <View style={styles.headerRow}>
             {deck && !isExpanded && !deck.navigating && screenWidth >= 360 && !compactHeader &&
@@ -750,127 +816,184 @@ export function SpotBottomSheet({
                 <Ionicons name="chevron-back" size={20} color={COLORS.textSecondary} />
               </Pressable>
             )}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityHint={isExpanded ? "Collapse details" : "Expand details"}
-              onPress={() => isExpanded ? collapseToPeek() : expand()}
-              style={({ pressed }) => [styles.headingCol, pressed && { opacity: 0.72 }]}
-            >
-              <Text style={styles.title} numberOfLines={compactHeader ? 2 : undefined}
-                maxFontSizeMultiplier={compactHeader ? 1.5 : undefined}>
-                {building ? building.anchor.buildingName : entry.spot.name}
-              </Text>
-              <Text style={styles.subtitle} numberOfLines={compactHeader ? 1 : undefined} maxFontSizeMultiplier={1.5}>
-                {building ? `${building.matches.length} of ${building.spots.length} spots · ${building.anchor.campusArea}` : `${entry.spot.floorLabel} · ${entry.spot.campusArea}`}
-              </Text>
-            </Pressable>
-            {!building && (!deck || isExpanded || deck.navigating) && (
+            {building ? (
+              <View style={styles.headingCol}>
+                <Text
+                  style={styles.title}
+                  numberOfLines={compactHeader ? 2 : 1}
+                  maxFontSizeMultiplier={compactHeader ? 1.5 : undefined}
+                >
+                  {building.anchor.buildingName}
+                </Text>
+                <Text
+                  style={styles.subtitle}
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={1.5}
+                >
+                  {building.matches.length === building.spots.length
+                    ? `${building.spots.length} spots · ${building.anchor.campusArea}`
+                    : `${building.matches.length} of ${building.spots.length} match · ${building.anchor.campusArea}`}
+                </Text>
+              </View>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityHint={isExpanded ? "Collapse details" : "Expand details"}
+                onPress={() => (isExpanded ? collapseToPeek() : expand())}
+                style={({ pressed }) => [styles.headingCol, pressed && { opacity: 0.72 }]}
+              >
+                <Text
+                  style={styles.title}
+                  numberOfLines={compactHeader ? 2 : undefined}
+                  maxFontSizeMultiplier={compactHeader ? 1.5 : undefined}
+                >
+                  {entry.spot.name}
+                </Text>
+                <Text
+                  style={styles.subtitle}
+                  numberOfLines={compactHeader ? 1 : undefined}
+                  maxFontSizeMultiplier={1.5}
+                >
+                  {`${entry.spot.floorLabel} · ${entry.spot.campusArea}`}
+                </Text>
+              </Pressable>
+            )}
+            {!building && !deck && (
               <SaveButton spot={entry.spot} saves={saves} />
             )}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close spot summary"
-              onPress={dismiss}
-              style={({ pressed }) => [
-                styles.closeBtn,
-                increaseContrast && styles.closeBtnHighContrast,
-                pressed && styles.closeBtnPressed,
-              ]}
-            >
-              <Ionicons name="close" size={20} color={COLORS.textSecondary} />
-            </Pressable>
+            {!deck && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={building ? "Close building menu" : "Close spot summary"}
+                onPress={dismiss}
+                style={({ pressed }) => [
+                  styles.closeBtn,
+                  increaseContrast && styles.closeBtnHighContrast,
+                  pressed && styles.closeBtnPressed,
+                ]}
+              >
+                <Ionicons name="close" size={20} color={COLORS.textSecondary} />
+              </Pressable>
+            )}
           </View>
 
-          {compactBuildingPeek && building ? (
+          {building ? (
             <BuildingFloorSwitcher
               group={building}
               selectedFloor={buildingFloor}
               onSelectFloor={onBuildingFloorChange}
               showAll={showAllBuildingSpots}
+              onShowAllChange={onShowAllBuildingSpotsChange}
+              compact={screenHeight < 700 || fontScale >= 1.3}
             />
-          ) : !building ? (
+          ) : (
             <View style={styles.footerRow}>
               <View style={styles.badgesRow}>
                 <ScheduleBadge
                   schedule={entry.schedule}
                   increaseContrast={increaseContrast}
                   compact
+                  statusOnly={Boolean(deck)}
                 />
                 {!compactHeader && <SpotAttributeChips
                   spot={entry.spot}
                   increaseContrast={increaseContrast}
                 />}
               </View>
+              {deck && <SaveButton spot={entry.spot} saves={saves} />}
             </View>
-          ) : null}
+          )}
           {deck && !isExpanded && (
             <>
-              <DeckSummary spot={entry.spot} condition={entry.condition} navigating={deck.navigating} />
+              <DeckSummary spot={entry.spot} navigating={deck.navigating} />
               <DeckActions deck={deck} choose={swipe.choose} x={swipe.x} />
             </>
           )}
         </Animated.View>
 
-        {/* Scrollable details share the unified sheet material */}
+        {/* Scrollable details or vertical building spots share the unified sheet material */}
         <Animated.View
           {...scrollPanResponder.panHandlers}
-          pointerEvents={isExpanded || showBuildingListAtPeek ? "auto" : "none"}
-          accessibilityElementsHidden={!isExpanded && !showBuildingListAtPeek}
+          onTouchStart={markListGestureStart}
+          pointerEvents={isExpanded || isBuildingMenu ? "auto" : "none"}
+          accessibilityElementsHidden={!isExpanded && !isBuildingMenu}
           importantForAccessibility={
-            isExpanded || showBuildingListAtPeek ? "auto" : "no-hide-descendants"
+            isExpanded || isBuildingMenu ? "auto" : "no-hide-descendants"
           }
           style={[
             styles.scrollWrap,
-            { opacity: showBuildingListAtPeek ? 1 : contentRevealOpacity },
+            { opacity: contentRevealOpacity },
           ]}
         >
-          <ScrollView
-            ref={scrollViewRef}
-            scrollEnabled={isExpanded}
-            bounces={isScrolledFromTop}
-            overScrollMode={isScrolledFromTop ? "auto" : "never"}
-            scrollEventThrottle={16}
-            onScroll={handleScroll}
-            showsVerticalScrollIndicator={isExpanded}
-            automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
-            keyboardShouldPersistTaps="handled"
-            style={styles.scrollView}
-            contentContainerStyle={[
-              styles.scrollBody,
-              { paddingBottom: Math.max(insets.bottom, 16) + 28 },
-            ]}
-          >
-            {!building && compactHeader && (
-              <View style={{ gap: 8, paddingBottom: 12 }}>
-                <Text accessibilityRole="header" style={styles.title}>{entry.spot.name}</Text>
-                <Text style={styles.subtitle}>{entry.spot.floorLabel} · {entry.spot.campusArea}</Text>
-                <SpotAttributeChips spot={entry.spot} increaseContrast={increaseContrast} />
-              </View>
-            )}
-            {building ? <BuildingSpots
-              key={building.id}
-              group={building}
-              schedules={schedules}
-              onOpen={onOpenSpot}
-              increaseContrast={increaseContrast}
-              selectedFloor={buildingFloor}
-              onSelectFloor={onBuildingFloorChange}
-              showAll={showAllBuildingSpots}
-              onShowAllChange={onShowAllBuildingSpotsChange}
-              hideFloorSwitcher={compactBuildingPeek}
-            /> : <SpotDetailsContent
-              key={entry.spot.id}
-              onDirections={deck ? () => {
-                collapseToPeek();
-                deck.onChoose(true);
-              } : undefined}
-              spot={entry.spot}
-              condition={entry.condition}
-              schedule={entry.schedule}
-              nowMs={nowMs}
-              onAddObservation={onAddObservation}
-            />}
-          </ScrollView>
+          {building ? (
+            <View
+              style={[
+                styles.buildingListWrap,
+                { paddingBottom: Math.max(insets.bottom, 14) },
+              ]}
+            >
+              <BuildingSpots
+                key={building.id}
+                group={building}
+                schedules={schedules}
+                onOpen={onOpenSpot}
+                increaseContrast={increaseContrast}
+                selectedFloor={buildingFloor}
+                onSelectFloor={onBuildingFloorChange}
+                showAll={showAllBuildingSpots}
+                onShowAllChange={onShowAllBuildingSpotsChange}
+                activeSpotId={activeBuildingSpotId}
+                onActiveSpotChange={onActiveBuildingSpotChange}
+                hideFloorSwitcher
+                horizontalPadding={SPACING.xl}
+                onScrollOffsetChange={(offsetY) => {
+                  scrollOffsetYRef.current = offsetY;
+                  const nextScrolled = isScrolledFromTopRef.current
+                    ? offsetY > 0.5
+                    : offsetY > 2;
+                  if (nextScrolled !== isScrolledFromTopRef.current) {
+                    isScrolledFromTopRef.current = nextScrolled;
+                    setIsScrolledFromTop(nextScrolled);
+                  }
+                }}
+              />
+            </View>
+          ) : (
+            <ScrollView
+              ref={scrollViewRef}
+              scrollEnabled={isExpanded}
+              bounces={isScrolledFromTop}
+              overScrollMode={isScrolledFromTop ? "auto" : "never"}
+              scrollEventThrottle={16}
+              onScroll={handleScroll}
+              showsVerticalScrollIndicator={isExpanded}
+              automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
+              keyboardShouldPersistTaps="handled"
+              style={styles.scrollView}
+              contentContainerStyle={[
+                styles.scrollBody,
+                { paddingBottom: Math.max(insets.bottom, 16) + 28 },
+              ]}
+            >
+              {compactHeader && (
+                <View style={{ gap: 8, paddingBottom: 12 }}>
+                  <Text accessibilityRole="header" style={styles.title}>{entry.spot.name}</Text>
+                  <Text style={styles.subtitle}>{entry.spot.floorLabel} · {entry.spot.campusArea}</Text>
+                  <SpotAttributeChips spot={entry.spot} increaseContrast={increaseContrast} />
+                </View>
+              )}
+              <SpotDetailsContent
+                key={entry.spot.id}
+                onDirections={deck ? () => {
+                  collapseToPeek();
+                  deck.onChoose(true);
+                } : undefined}
+                spot={entry.spot}
+                schedule={entry.schedule}
+                nowMs={nowMs}
+              />
+            </ScrollView>
+          )}
         </Animated.View>
       </Animated.View>
     </View>
@@ -903,6 +1026,10 @@ const styles = StyleSheet.create({
   peekSection: {
     paddingBottom: 16,
     gap: 10,
+  },
+  peekSectionBuilding: {
+    paddingBottom: 10,
+    gap: 8,
   },
   handleWrap: {
     alignItems: "center",
@@ -952,6 +1079,7 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.95 }],
   },
   badgesRow: {
+    flex: 1,
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "center",
@@ -967,6 +1095,9 @@ const styles = StyleSheet.create({
   scrollWrap: {
     flex: 1,
     backgroundColor: "transparent",
+  },
+  buildingListWrap: {
+    flex: 1,
   },
   scrollView: {
     flex: 1,

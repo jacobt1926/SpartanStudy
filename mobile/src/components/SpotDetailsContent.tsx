@@ -18,8 +18,6 @@ import {
 } from "@/lib/spots/constants";
 import { getSpotHoursBreakdown } from "@/lib/spots/schedule";
 import type {
-  CurrentConditionSummary,
-  ObservationEvent,
   ScheduleEvaluation,
   StudySpot,
   TriState,
@@ -33,9 +31,8 @@ import {
   openDirectionsToSpot,
   shareSpot,
 } from "../utils/spotFormatting";
-import { ObservationLogForm } from "./ObservationLogForm";
 import { hasPhotoReference, selectPrimaryPhoto } from "@/lib/spots/photos";
-import { ConditionNotice, getNoiseIconName, getPrivacyIconName } from "./SpotBadges";
+import { getNoiseIconName, getPrivacyIconName } from "./SpotBadges";
 import { SpotPhotoGallery } from "./SpotPhotoGallery";
 
 type IoniconName = React.ComponentProps<typeof Ionicons>["name"];
@@ -224,8 +221,6 @@ function DisclosureSection({
 
 export function SpotDetailsContent({
   spot,
-  condition,
-  onAddObservation,
   schedule,
   nowMs,
   onDirections,
@@ -233,13 +228,11 @@ export function SpotDetailsContent({
   onShowOnMap,
 }: {
   spot: StudySpot;
-  condition?: CurrentConditionSummary;
   schedule: ScheduleEvaluation;
   nowMs?: number;
   onDirections?: () => void;
   showOnMapButton?: boolean;
   onShowOnMap?: () => void;
-  onAddObservation?: (event: ObservationEvent) => void;
 }) {
   const { width, fontScale } = useWindowDimensions();
   const { increaseContrast } = useAccessibilityPreferences();
@@ -273,12 +266,11 @@ export function SpotDetailsContent({
 
   return (
     <View style={styles.root}>
-      {(spot.isSampleData || !isPublicAccess || spot.verificationStatus === "source_checked") && (
+      {(!isPublicAccess || spot.verificationStatus === "source_checked") && (
         <View style={styles.accessNotice}>
           <Ionicons name="information-circle-outline" size={19} color={COLORS.statusAmberText} />
           <Text style={[styles.routeWarning, { flex: 1 }]}>
-            {spot.isSampleData && !isPublicAccess && `${accessSummary}. `}
-            {spot.isSampleData ? "Sample listing. Confirm hours and access before you go." : spot.accessDetails}
+            {spot.isSampleData && !isPublicAccess ? `${accessSummary}. ${spot.accessDetails}` : spot.accessDetails}
           </Text>
         </View>
       )}
@@ -357,24 +349,6 @@ export function SpotDetailsContent({
       </View>
 
       {hasPhoto && <SpotPhotoGallery spot={spot} />}
-
-      {condition && (
-        <View style={styles.section}>
-          <Text style={styles.sectionHeading}>
-            {condition.source === "personal" ? "Your check-in" : condition.source === "sample" ? "Sample conditions" : "Conditions"}
-          </Text>
-          <ConditionNotice condition={condition} />
-          {condition.source !== "personal" && condition.evidenceType === "reported" && condition.noise !== "unknown" && condition.occupancy !== "unknown" && (
-            <Text style={styles.noteText}>Reported noise · {NOISE_LABELS[condition.noise]}</Text>
-          )}
-          {onAddObservation && (
-            <DisclosureSection title="Log a check-in" hint="Occupancy and noise · This session only"
-              icon="add-circle-outline" increaseContrast={increaseContrast}>
-              <ObservationLogForm spot={spot} onAddObservation={onAddObservation} />
-            </DisclosureSection>
-          )}
-        </View>
-      )}
 
       {/* About — open editorial text on the sheet */}
       <View style={styles.section}>

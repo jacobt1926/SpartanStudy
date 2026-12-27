@@ -68,7 +68,6 @@ export function SpotPreview({ spot, schedule, onOpen, saves, minutes }: {
             {hours && <Text style={{ color }}>{hours} · </Text>}
             {spot.bookingUrl && spot.maxGroupSize ? `Reserve · Up to ${spot.maxGroupSize}` : spot.typicalNoise === "unknown" ? "Noise unknown" : `Usually ${NOISE_LABELS[spot.typicalNoise].toLowerCase()}`}
             {saves && spot.privacy !== "unknown" && ` · ${spot.privacy === "open" ? "Open seating" : PRIVACY_LABELS[spot.privacy]}`}
-            {spot.isSampleData && " · Sample"}
           </Text>
         </View>
         {!saves && <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />}

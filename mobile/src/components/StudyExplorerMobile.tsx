@@ -10,12 +10,10 @@ import {
   type SpotGroup,
 } from "@/lib/spots/buildings";
 import { countActiveFilters, filterSpots } from "@/lib/spots/filters";
-import { getExplorerCondition } from "@/lib/spots/observations";
 import { spotRepository } from "@/lib/spots/repository";
 import { evaluateStudyWindow } from "@/lib/spots/schedule";
 import type {
   CurrentConditionSummary,
-  ObservationEvent,
   ScheduleEvaluation,
   SpotFilters,
   StudySpot,
@@ -84,6 +82,7 @@ export function StudyExplorerMobile() {
   const [headerBottom, setHeaderBottom] = useState<number | null>(null);
   const [buildingFloor, setBuildingFloor] = useState<string | null>(null);
   const [showAllBuildingSpots, setShowAllBuildingSpots] = useState(false);
+  const [focusedBuildingSpotId, setFocusedBuildingSpotId] = useState<string | null>(null);
   const [spotModelFloorId, setSpotModelFloorId] = useState<string | null>(null);
   const [dismissingOverlay, setDismissingOverlay] = useState<{
     spot: StudySpot;
@@ -93,9 +92,6 @@ export function StudyExplorerMobile() {
     hideFloorControls: boolean;
   } | null>(null);
   const [dismissedModelFromFull, setDismissedModelFromFull] = useState(false);
-  const [recordedObservations, setRecordedObservations] = useState<
-    ObservationEvent[]
-  >([]);
   const mapBlurTargetRef = useRef<React.ComponentRef<typeof View> | null>(null);
   const campusMapRef = useRef<CampusMapViewHandle | null>(null);
   const prevIsModelActiveRef = useRef(false);
@@ -119,18 +115,10 @@ export function StudyExplorerMobile() {
     }
   }, [viewMode, sheetVisibleHeight]);
 
-  const sampleObservations = useMemo(
-    () => spotRepository.getSampleObservations(nowMs),
-    [nowMs],
+  const conditionsById = useMemo(
+    () => new Map<string, CurrentConditionSummary>(),
+    [],
   );
-
-  const conditionsById = useMemo(() => {
-    const map = new Map<string, CurrentConditionSummary>();
-    for (const spot of initialSpots) {
-      map.set(spot.id, getExplorerCondition(spot, recordedObservations, sampleObservations, nowMs));
-    }
-    return map;
-  }, [initialSpots, recordedObservations, sampleObservations, nowMs]);
 
   const schedulesById = useMemo(() => {
     const map = new Map<string, ScheduleEvaluation>();
@@ -162,6 +150,7 @@ export function StudyExplorerMobile() {
       setBuildingId(null);
       setBuildingFloor(null);
       setShowAllBuildingSpots(false);
+      setFocusedBuildingSpotId(null);
     }
   }, [building]);
   const resolveSpotModelFloorId = (
@@ -182,6 +171,7 @@ export function StudyExplorerMobile() {
     setSelectedSpotId(singleSpot ? singleSpot.id : null);
     setBuildingFloor(null);
     setShowAllBuildingSpots(false);
+    setFocusedBuildingSpotId(null);
     setSpotModelFloorId(resolveSpotModelFloorId(singleSpot));
   };
 
@@ -201,15 +191,12 @@ export function StudyExplorerMobile() {
     building?.matches[0] ??
     mapSpots.find((spot) => spot.id === selectedSpotId) ??
     null;
-  const selectedCondition = selectedSpot
-    ? conditionsById.get(selectedSpot.id)
-    : undefined;
   const selectedSchedule = selectedSpot
     ? schedulesById.get(selectedSpot.id)
     : undefined;
 
   const hasActiveSpotEntry = Boolean(
-    selectedSpot && selectedCondition && selectedSchedule,
+    selectedSpot && selectedSchedule,
   );
   const [wasSpotEntryActive, setWasSpotEntryActive] =
     useState(hasActiveSpotEntry);
@@ -251,15 +238,19 @@ export function StudyExplorerMobile() {
     buildingFloor && availableBuildingFloors.includes(buildingFloor)
       ? buildingFloor
       : null;
-  const visibleBuildingSpotIds = buildingSpotsList
-    .filter(
-      (spot) =>
-        !effectiveBuildingFloor || floorName(spot) === effectiveBuildingFloor,
-    )
-    .map((spot) => spot.id);
+  const visibleBuildingSpots = buildingSpotsList.filter(
+    (spot) =>
+      !effectiveBuildingFloor || floorName(spot) === effectiveBuildingFloor,
+  );
+  const focusedBuildingSpot =
+    visibleBuildingSpots.find((spot) => spot.id === focusedBuildingSpotId) ??
+    visibleBuildingSpots[0] ??
+    null;
 
   const activeOverlaySpotIds = isBuildingMenu
-    ? visibleBuildingSpotIds
+    ? focusedBuildingSpot
+      ? [focusedBuildingSpot.id]
+      : visibleBuildingSpots.map((spot) => spot.id)
     : selectedSpot
       ? [selectedSpot.id]
       : [];
@@ -333,16 +324,9 @@ export function StudyExplorerMobile() {
 
   const detailSpot =
     initialSpots.find((spot) => spot.id === detailSpotId) ?? null;
-  const detailCondition = detailSpot
-    ? conditionsById.get(detailSpot.id)
-    : undefined;
   const detailSchedule = detailSpot
     ? schedulesById.get(detailSpot.id)
     : undefined;
-
-  const handleAddObservation = (event: ObservationEvent) => {
-    setRecordedObservations((prev) => [event, ...prev]);
-  };
 
   const handleShowOnMap = (spotId: string) => {
     setDeck(null);
@@ -351,6 +335,7 @@ export function StudyExplorerMobile() {
     setBuildingId(null);
     setBuildingFloor(null);
     setShowAllBuildingSpots(false);
+    setFocusedBuildingSpotId(null);
     setSpotModelFloorId(resolveSpotModelFloorId(spot));
     setDetailSpotId(null);
     setSelectedSpotId(spotId);
@@ -361,6 +346,7 @@ export function StudyExplorerMobile() {
     const spot =
       building?.spots.find((entry) => entry.id === spotId) ??
       initialSpots.find((entry) => entry.id === spotId);
+    setFocusedBuildingSpotId(spotId);
     setSpotModelFloorId(resolveSpotModelFloorId(spot, selectedModel));
     setSelectedSpotId(spotId);
   };
@@ -515,6 +501,8 @@ export function StudyExplorerMobile() {
           onBuildingFloorChange={setBuildingFloor}
           showAllBuildingSpots={showAllBuildingSpots}
           onShowAllBuildingSpotsChange={setShowAllBuildingSpots}
+          activeBuildingSpotId={focusedBuildingSpot?.id ?? null}
+          onActiveBuildingSpotChange={setFocusedBuildingSpotId}
           schedules={schedulesById}
           nowMs={nowMs}
           onOpenSpot={handleOpenBuildingSpot}
@@ -527,7 +515,6 @@ export function StudyExplorerMobile() {
               : undefined
           }
           spot={selectedSpot}
-          condition={selectedCondition}
           schedule={selectedSchedule}
           sheetVisibleHeight={sheetVisibleHeight}
           hasExpandedMapOverlay={Boolean(overlaySpot)}
@@ -538,7 +525,6 @@ export function StudyExplorerMobile() {
             setDismissedModelFromFull(false);
             setIsSpotSheetDismissing(false);
           }}
-          onAddObservation={handleAddObservation}
           onClose={handleCloseSheet}
         />
       )}
@@ -594,7 +580,6 @@ export function StudyExplorerMobile() {
       <SpotDetailModal
         saves={saves}
         spot={detailSpot}
-        condition={detailCondition}
         schedule={detailSchedule}
         nowMs={nowMs}
         showOnMapButton={viewMode === "list"}
@@ -604,7 +589,6 @@ export function StudyExplorerMobile() {
             handleShowOnMap(detailSpot.id);
           }
         }}
-        onAddObservation={handleAddObservation}
       />
     </View>
   );

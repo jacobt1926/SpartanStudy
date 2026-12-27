@@ -32,7 +32,6 @@ type FilterModalProps = {
 const SECTIONS: { category: FilterOptionCategory; reset: string; note?: string }[] = [
   { category: "Vibe", reset: "All vibes" },
   { category: "Hours", reset: "All hours", note: "Uses facility hours from now. Sample hours may vary. Check room availability separately." },
-  { category: "Occupancy", reset: "Any", note: "Uses sample reports or your own check-in for each spot." },
   { category: "Campus area", reset: "All areas" },
   { category: "Noise", reset: "Any noise" },
   { category: "Privacy", reset: "Any privacy" },

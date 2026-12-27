@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
+  FlatList,
   Keyboard,
   type LayoutChangeEvent,
   type NativeScrollEvent,
@@ -23,7 +24,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { STUDY_VIBES } from "@/lib/spots/constants";
 import { searchFilterOptions } from "@/lib/spots/filterOptions";
 import { VibeArtwork } from "./VibeArtwork";
-import { SpotPreview } from "./SpotPreview";
+import { createSearchSplit, SEARCH_PILL_HEIGHT, SearchPillSurface } from "./SearchPillSplit";
+import { SpotResultCard } from "./BuildingSpots";
 import { EmptyMatches, FilterStrip } from "./DiscoveryFilters";
 import type { ScheduleEvaluation, SpotFilters, StudySpot, StudyVibe } from "@/lib/spots/types";
 import { useAccessibilityPreferences } from "../hooks/useAccessibilityPreferences";
@@ -34,6 +36,7 @@ const BASE_MINIMIZED_CARD_HEIGHT = 68;
 const DEFAULT_EXPANDED_CARD_HEIGHT = 384;
 const FLOATING_HORIZONTAL_INSET = 12;
 const MINIMIZED_CARD_RADIUS = 34;
+const SEARCH_PILL_FILL = "rgba(255, 255, 255, 0.09)";
 
 export function getWelcomeCardBottomOffset(bottomInset: number): number {
   return Math.max(12, bottomInset > 0 ? bottomInset - 10 : 12);
@@ -79,43 +82,50 @@ export function WelcomeCard({
   const matchCount = matches.length;
   const query = filters.searchQuery.trim();
   const suggestions = query.length >= 2
-    ? searchFilterOptions(query).filter(option => !option.isActive(filters)).slice(0, 3)
+    ? searchFilterOptions(query).filter(option => option.category !== "Occupancy" && !option.isActive(filters)).slice(0, 3)
     : [];
-  const { width: screenWidth, height: screenHeight, fontScale } = useWindowDimensions();
+  const { width: screenWidth, height: windowHeight, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { reduceMotion, reduceTransparency, increaseContrast } =
     useAccessibilityPreferences();
 
   const [isExpanded, setIsExpanded] = useState(matchCount === 0);
-  const showExploreLabel = screenWidth >= 375 && fontScale <= 1.1 && !query && !activeFilterCount && !isExpanded;
   useEffect(() => {
     if (!matchCount) setIsExpanded(true);
   }, [matchCount]);
+  const [searchSize, setSearchSize] = useState(SEARCH_PILL_HEIGHT);
   const [isInputFocused, setIsInputFocused] = useState(false);
+  const [isSearchMode, setIsSearchMode] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
-  const [keyboardDuration, setKeyboardDuration] = useState(220);
   const [measuredTopHeight, setMeasuredTopHeight] = useState(
     BASE_MINIMIZED_CARD_HEIGHT,
   );
   const [measuredBodyHeight, setMeasuredBodyHeight] = useState(0);
   const [isScrolledFromTop, setIsScrolledFromTop] = useState(false);
+  const layoutHeightRef = useRef(windowHeight);
+  if (keyboardHeight === 0) layoutHeightRef.current = windowHeight;
+  const screenHeight = Math.max(windowHeight, layoutHeightRef.current);
 
   const inputRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
   const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView> | null>(
     null,
   );
+  const resultsListRef = useRef<React.ComponentRef<typeof FlatList<StudySpot>> | null>(
+    null,
+  );
 
   const restingBottom = getWelcomeCardBottomOffset(insets.bottom);
-  // On Android the activity already resizes around the soft keyboard.
-  const effectiveKeyboardHeight = isInputFocused && Platform.OS === "ios" ? keyboardHeight : 0;
-  const keyboardOffset =
-    effectiveKeyboardHeight > 0 ? effectiveKeyboardHeight + 8 : 0;
-  const activeBottom =
-    keyboardOffset > 0 ? keyboardOffset : isExpanded ? 0 : restingBottom;
+  // Keep the sheet docked; the keyboard may cover the lower results.
+  const overlayKeyboardHeight = Platform.OS === "ios" ? keyboardHeight : 0;
+  const activeBottom = isExpanded || isSearchMode ? 0 : restingBottom;
   const effectiveHeaderBottom = headerBottom ?? insets.top + 98;
   const maxCardHeight = Math.max(
     measuredTopHeight + 120,
     screenHeight - effectiveHeaderBottom - activeBottom - 12,
+  );
+  const searchFullHeight = Math.max(
+    measuredTopHeight + 120,
+    screenHeight - effectiveHeaderBottom - 8,
   );
 
   const targetExpandedHeight = Math.min(
@@ -131,15 +141,14 @@ export function WelcomeCard({
   const cardHeight = useRef(
     new Animated.Value(BASE_MINIMIZED_CARD_HEIGHT),
   ).current;
-  const keyboardOffsetAnim = useRef(new Animated.Value(0)).current;
 
   const currentCardHeightRef = useRef(BASE_MINIMIZED_CARD_HEIGHT);
-  const currentKeyboardOffsetRef = useRef(0);
   const dragStartHeightRef = useRef(BASE_MINIMIZED_CARD_HEIGHT);
   const minimizedHeightRef = useRef(minimizedHeight);
   const expandedHeightRef = useRef(expandedHeight);
+  const searchFullHeightRef = useRef(searchFullHeight);
   const isExpandedRef = useRef(isExpanded);
-  const isInputFocusedRef = useRef(isInputFocused);
+  const isSearchModeRef = useRef(isSearchMode);
   const reduceMotionRef = useRef(reduceMotion);
   const scrollOffsetYRef = useRef(0);
   const isScrolledFromTopRef = useRef(false);
@@ -147,8 +156,9 @@ export function WelcomeCard({
 
   minimizedHeightRef.current = minimizedHeight;
   expandedHeightRef.current = expandedHeight;
+  searchFullHeightRef.current = searchFullHeight;
   isExpandedRef.current = isExpanded;
-  isInputFocusedRef.current = isInputFocused;
+  isSearchModeRef.current = isSearchMode;
   reduceMotionRef.current = reduceMotion;
 
   useEffect(() => {
@@ -156,8 +166,8 @@ export function WelcomeCard({
   }, [restingBottom, minimizedHeight, onPeekHeightChange]);
 
   useEffect(() => {
-    onExpandedChange?.(isExpanded || effectiveKeyboardHeight > 0);
-  }, [isExpanded, effectiveKeyboardHeight, onExpandedChange]);
+    onExpandedChange?.(isExpanded || isSearchMode);
+  }, [isExpanded, isSearchMode, onExpandedChange]);
 
   const getDockBottomForHeight = useCallback(
     (height: number) => {
@@ -172,28 +182,16 @@ export function WelcomeCard({
   useEffect(() => {
     visibleHeight.setValue(
       currentCardHeightRef.current +
-        getDockBottomForHeight(currentCardHeightRef.current) +
-        currentKeyboardOffsetRef.current,
+        getDockBottomForHeight(currentCardHeightRef.current),
     );
     const heightSub = cardHeight.addListener(({ value }) => {
       currentCardHeightRef.current = value;
-      visibleHeight.setValue(
-        value + getDockBottomForHeight(value) + currentKeyboardOffsetRef.current,
-      );
-    });
-    const keyboardSub = keyboardOffsetAnim.addListener(({ value }) => {
-      currentKeyboardOffsetRef.current = value;
-      visibleHeight.setValue(
-        currentCardHeightRef.current +
-          getDockBottomForHeight(currentCardHeightRef.current) +
-          value,
-      );
+      visibleHeight.setValue(value + getDockBottomForHeight(value));
     });
     return () => {
       cardHeight.removeListener(heightSub);
-      keyboardOffsetAnim.removeListener(keyboardSub);
     };
-  }, [cardHeight, keyboardOffsetAnim, visibleHeight, getDockBottomForHeight]);
+  }, [cardHeight, visibleHeight, getDockBottomForHeight]);
 
   const animateHeightTo = useCallback(
     (target: number) => {
@@ -216,29 +214,23 @@ export function WelcomeCard({
     [cardHeight],
   );
 
-  const animateKeyboardOffsetTo = useCallback(
-    (target: number, durationMs = 220) => {
-      if (reduceMotionRef.current || durationMs <= 0) {
-        keyboardOffsetAnim.setValue(target);
-        return;
-      }
-      Animated.timing(keyboardOffsetAnim, {
-        toValue: target,
-        duration: durationMs,
-        useNativeDriver: false,
-      }).start();
-    },
-    [keyboardOffsetAnim],
-  );
-
   useEffect(() => {
     if (activeDragSourceRef.current !== null) return;
-    animateHeightTo(isExpanded ? expandedHeight : minimizedHeight);
-  }, [isExpanded, expandedHeight, minimizedHeight, animateHeightTo]);
-
-  useEffect(() => {
-    animateKeyboardOffsetTo(keyboardOffset, keyboardDuration);
-  }, [keyboardOffset, keyboardDuration, animateKeyboardOffsetTo]);
+    animateHeightTo(
+      isSearchMode
+        ? searchFullHeight
+        : isExpanded
+          ? expandedHeight
+          : minimizedHeight,
+    );
+  }, [
+    isSearchMode,
+    isExpanded,
+    searchFullHeight,
+    expandedHeight,
+    minimizedHeight,
+    animateHeightTo,
+  ]);
 
   useEffect(() => {
     const showEvent =
@@ -248,12 +240,10 @@ export function WelcomeCard({
 
     const showSub = Keyboard.addListener(showEvent, (event) => {
       setKeyboardHeight(event.endCoordinates?.height ?? 0);
-      setKeyboardDuration(event.duration ?? 220);
     });
 
-    const hideSub = Keyboard.addListener(hideEvent, (event) => {
+    const hideSub = Keyboard.addListener(hideEvent, () => {
       setKeyboardHeight(0);
-      setKeyboardDuration(event.duration ?? 200);
     });
 
     return () => {
@@ -262,19 +252,55 @@ export function WelcomeCard({
     };
   }, []);
 
+  const resetListScroll = useCallback(() => {
+    scrollOffsetYRef.current = 0;
+    isScrolledFromTopRef.current = false;
+    setIsScrolledFromTop(false);
+    scrollViewRef.current?.scrollTo({ y: 0, animated: false });
+    resultsListRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, []);
+
+  const enterSearchMode = useCallback(() => {
+    if (!isSearchModeRef.current) {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    setIsSearchMode(true);
+    setIsExpanded(true);
+    animateHeightTo(searchFullHeightRef.current);
+  }, [animateHeightTo]);
+
+  const exitSearchMode = useCallback(
+    (nextExpanded: boolean) => {
+      Keyboard.dismiss();
+      inputRef.current?.blur();
+      setIsInputFocused(false);
+      setIsSearchMode(false);
+      if (!nextExpanded) resetListScroll();
+      setIsExpanded(nextExpanded);
+      animateHeightTo(
+        nextExpanded ? expandedHeightRef.current : minimizedHeightRef.current,
+      );
+    },
+    [animateHeightTo, resetListScroll],
+  );
+
   const seenCollapse = useRef(collapseSignal);
   useEffect(() => {
     if (seenCollapse.current !== collapseSignal) {
       seenCollapse.current = collapseSignal;
-      Keyboard.dismiss();
-      inputRef.current?.blur();
-      setIsInputFocused(false);
-      setIsExpanded(false);
+      exitSearchMode(false);
     }
-  }, [collapseSignal]);
+  }, [collapseSignal, exitSearchMode]);
 
   const setExpandedState = useCallback(
     (nextExpanded: boolean) => {
+      if (isSearchModeRef.current) {
+        if (nextExpanded !== isExpandedRef.current || !nextExpanded) {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+        }
+        exitSearchMode(nextExpanded);
+        return;
+      }
       if (nextExpanded !== isExpandedRef.current) {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
       }
@@ -282,17 +308,14 @@ export function WelcomeCard({
         Keyboard.dismiss();
         inputRef.current?.blur();
         setIsInputFocused(false);
-        scrollOffsetYRef.current = 0;
-        isScrolledFromTopRef.current = false;
-        setIsScrolledFromTop(false);
-        scrollViewRef.current?.scrollTo({ y: 0, animated: false });
+        resetListScroll();
       }
       setIsExpanded(nextExpanded);
       animateHeightTo(
         nextExpanded ? expandedHeightRef.current : minimizedHeightRef.current,
       );
     },
-    [animateHeightTo],
+    [animateHeightTo, exitSearchMode, resetListScroll],
   );
 
   const createPanCallbacks = (source: "top" | "scroll") => ({
@@ -308,7 +331,9 @@ export function WelcomeCard({
     onPanResponderMove: (_: unknown, gesture: PanResponderGestureState) => {
       if (activeDragSourceRef.current !== source) return;
       const minH = minimizedHeightRef.current;
-      const maxH = expandedHeightRef.current;
+      const maxH = isSearchModeRef.current
+        ? searchFullHeightRef.current
+        : expandedHeightRef.current;
       const raw = dragStartHeightRef.current - gesture.dy;
       const clamped =
         raw < minH
@@ -322,10 +347,27 @@ export function WelcomeCard({
       activeDragSourceRef.current = null;
 
       const minH = minimizedHeightRef.current;
-      const maxH = expandedHeightRef.current;
+      const expandedH = expandedHeightRef.current;
       const projected =
         currentCardHeightRef.current - gesture.vy * VELOCITY_PROJECTION_MS;
-      const midpoint = (minH + maxH) / 2;
+
+      if (isSearchModeRef.current) {
+        const fullH = searchFullHeightRef.current;
+        const stayInSearch =
+          gesture.vy < -0.35 ||
+          (gesture.vy <= 0.35 && projected >= (expandedH + fullH) / 2);
+        if (stayInSearch) {
+          animateHeightTo(fullH);
+          return;
+        }
+        const shouldExpand =
+          gesture.vy < -0.35 ||
+          (gesture.vy <= 0.35 && projected >= (minH + expandedH) / 2);
+        setExpandedState(shouldExpand);
+        return;
+      }
+
+      const midpoint = (minH + expandedH) / 2;
       const shouldExpand =
         gesture.vy < -0.35 ||
         (gesture.vy <= 0.35 && projected >= midpoint);
@@ -336,9 +378,11 @@ export function WelcomeCard({
       if (activeDragSourceRef.current !== source) return;
       activeDragSourceRef.current = null;
       animateHeightTo(
-        isExpandedRef.current
-          ? expandedHeightRef.current
-          : minimizedHeightRef.current,
+        isSearchModeRef.current
+          ? searchFullHeightRef.current
+          : isExpandedRef.current
+            ? expandedHeightRef.current
+            : minimizedHeightRef.current,
       );
     },
     onPanResponderTerminationRequest: () => false,
@@ -407,12 +451,13 @@ export function WelcomeCard({
 
   const handleSearchChange = (searchQuery: string) => {
     scrollViewRef.current?.scrollTo({ y: 0, animated: false });
+    resultsListRef.current?.scrollToOffset({ offset: 0, animated: false });
     onChangeFilters({ ...filters, searchQuery });
   };
 
   const handleFocusInput = () => {
     setIsInputFocused(true);
-    setExpandedState(true);
+    enterSearchMode();
   };
 
   const handleBlurInput = () => {
@@ -424,13 +469,14 @@ export function WelcomeCard({
     outputRange: [0, 1],
     extrapolate: "clamp",
   });
+  const split = useMemo(
+    () => createSearchSplit(cardHeight, minimizedHeight, expandedHeight, searchSize, reduceMotion),
+    [cardHeight, minimizedHeight, expandedHeight, searchSize, reduceMotion],
+  );
 
   const isRegularWidth = screenWidth >= 680;
   const tabletWidth = Math.min(440, Math.max(320, screenWidth - 32));
   const useGlassChrome = Platform.OS === "ios" && !reduceTransparency;
-  const borderColor = increaseContrast
-    ? COLORS.separatorHighContrast
-    : COLORS.borderGlass;
   const dividerColor = increaseContrast
     ? COLORS.separatorHighContrast
     : COLORS.separator;
@@ -450,21 +496,15 @@ export function WelcomeCard({
     outputRange: [restingBottom, 0],
     extrapolate: "clamp",
   });
-  const cardBottom = Animated.add(dockBottomOffset, keyboardOffsetAnim);
+  const cardBottom = dockBottomOffset;
   const cardHorizontalInset = cardHeight.interpolate({
     inputRange: [minimizedHeight, dockHeight],
     outputRange: [FLOATING_HORIZONTAL_INSET, 0],
     extrapolate: "clamp",
   });
-  // Compensate inner padding as cardHorizontalInset shrinks to 0 so content
-  // width stays constant and text does not re-wrap during expansion.
-  const contentHorizontalPadding = isRegularWidth
-    ? SPACING.lg
-    : cardHeight.interpolate({
-        inputRange: [minimizedHeight, dockHeight],
-        outputRange: [SPACING.md, SPACING.md + FLOATING_HORIZONTAL_INSET],
-        extrapolate: "clamp",
-      });
+  // Keep the same inset from the card edges in every detent so the search
+  // row and filter button grow with the card as its side margins collapse.
+  const contentHorizontalPadding = isRegularWidth ? SPACING.lg : SPACING.md;
   const cardTopRadius = cardHeight.interpolate({
     inputRange: [minimizedHeight, dockHeight],
     outputRange: [minimizedRadius, RADII.sheet],
@@ -475,17 +515,11 @@ export function WelcomeCard({
     outputRange: [minimizedRadius, fullBottomRadius],
     extrapolate: "clamp",
   });
-  const cardSideBorderWidth = isRegularWidth
-    ? 1
-    : cardHeight.interpolate({
-        inputRange: [minimizedHeight, dockHeight],
-        outputRange: [1, 0],
-        extrapolate: "clamp",
-      });
+  const showSearchResults = isSearchMode || query.length > 0;
   const bodyBottomPadding =
-    effectiveKeyboardHeight > 0
-      ? SPACING.lg
-      : Math.max(insets.bottom, SPACING.lg);
+    Math.max(insets.bottom, SPACING.lg) +
+    (isSearchMode ? overlayKeyboardHeight : 0);
+  const resultCompact = screenHeight < 700 || fontScale >= 1.3;
 
   return (
     <View style={[StyleSheet.absoluteFill, styles.layer]} pointerEvents="box-none">
@@ -510,10 +544,6 @@ export function WelcomeCard({
             borderTopRightRadius: cardTopRadius,
             borderBottomLeftRadius: cardBottomRadius,
             borderBottomRightRadius: cardBottomRadius,
-            borderLeftWidth: cardSideBorderWidth,
-            borderRightWidth: cardSideBorderWidth,
-            borderBottomWidth: cardSideBorderWidth,
-            borderColor,
             backgroundColor: useGlassChrome
               ? "transparent"
               : COLORS.surfaceGrouped,
@@ -556,35 +586,41 @@ export function WelcomeCard({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={
-              isExpanded
-                ? "Minimize welcome card"
-                : "Pull up to search spots by vibe"
+              isSearchMode
+                ? "Exit search"
+                : isExpanded
+                  ? "Minimize welcome card"
+                  : "Pull up to search spots by vibe"
             }
             accessibilityHint="Double tap or drag vertically to resize"
             hitSlop={{ top: 12, bottom: 2, left: 80, right: 80 }}
-            onPress={() => setExpandedState(!isExpanded)}
+            onPress={() => {
+              if (isSearchMode) {
+                exitSearchMode(true);
+                return;
+              }
+              setExpandedState(!isExpanded);
+            }}
             style={styles.handleWrap}
           >
             <View style={styles.handle} />
           </Pressable>
 
           <View style={styles.searchRow}>
-            {!isInputFocused && (
-              <Pressable accessibilityRole="button" accessibilityState={{ expanded: isExpanded }}
-                accessibilityLabel={isExpanded ? "Collapse discovery" : "Explore study spots by vibe"}
-                onPress={() => setExpandedState(!isExpanded)}
-                style={({ pressed }) => [styles.filterCircleBtn, styles.explore, showExploreLabel && styles.exploreWide, pressed && styles.tilePressed]}>
-                <Ionicons name={isExpanded ? "chevron-down" : "compass-outline"} size={showExploreLabel ? 20 : 24} color={COLORS.brandInkOnAccent} />
-                {showExploreLabel && <Text style={styles.exploreLabel}>Explore</Text>}
-              </Pressable>
-            )}
+            <SearchPillSurface split={split} focused={isInputFocused} />
             <View
-              style={[
-                styles.searchPill,
-                isInputFocused && styles.searchPillFocused,
-                increaseContrast && styles.searchPillHighContrast,
-              ]}
+              onLayout={event => setSearchSize(event.nativeEvent.layout.height)}
+              style={styles.searchPill}
             >
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.searchOutline,
+                  isInputFocused && styles.searchPillFocused,
+                  increaseContrast && styles.searchPillHighContrast,
+                  { opacity: split.trailingOpacity },
+                ]}
+              />
               <View style={styles.searchInputArea}>
                 <Ionicons
                   name="search"
@@ -602,7 +638,7 @@ export function WelcomeCard({
                     Keyboard.dismiss();
                     if (query && matches.length === 1) onOpenSpot(matches[0].id);
                   }}
-                  placeholder="Search spots"
+                  placeholder="SpartanStudy"
                   placeholderTextColor={COLORS.textMuted}
                   style={styles.searchInput}
                   returnKeyType="search"
@@ -623,76 +659,93 @@ export function WelcomeCard({
                 )}
               </View>
               {filters.searchQuery.length > 0 ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Clear search"
-                  hitSlop={10}
-                  onPress={() => {
-                    Haptics.selectionAsync().catch(() => {});
-                    handleSearchChange("");
-                  }}
-                  style={styles.clearBtn}
-                >
-                  <Ionicons name="close-circle" size={18} color={COLORS.textMuted} />
-                </Pressable>
-              ) : isInputFocused ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Done searching"
-                  hitSlop={8}
-                  onPress={() => {
-                    Keyboard.dismiss();
-                    inputRef.current?.blur();
-                  }}
-                  style={styles.doneBtn}
-                >
-                  <Text style={styles.doneBtnText}>Done</Text>
-                </Pressable>
-              ) : activeFilterCount > 0 && screenWidth >= 365 && fontScale < 1.25 ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${activeFilterCount} active filters, ${matchCount} matching spots. Tap to view`}
-                  hitSlop={6}
-                  onPress={() => setExpandedState(true)}
-                  style={styles.activePillBadge}
-                >
-                  <View style={styles.activeDot} />
-                  <Text style={styles.activePillBadgeText}>
-                    {matchCount} {matchCount === 1 ? "spot" : "spots"}
-                  </Text>
-                </Pressable>
+                <Animated.View style={{ opacity: split.trailingOpacity }}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear search"
+                    hitSlop={10}
+                    onPress={() => {
+                      Haptics.selectionAsync().catch(() => {});
+                      handleSearchChange("");
+                    }}
+                    style={styles.clearBtn}
+                  >
+                    <Ionicons name="close-circle" size={18} color={COLORS.textMuted} />
+                  </Pressable>
+                </Animated.View>
+              ) : null}
+              {isSearchMode ? (
+                <Animated.View style={{ opacity: split.trailingOpacity }}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Done searching"
+                    hitSlop={8}
+                    onPress={() => {
+                      exitSearchMode(true);
+                    }}
+                    style={styles.doneBtn}
+                  >
+                    <Text style={styles.doneBtnText}>Done</Text>
+                  </Pressable>
+                </Animated.View>
+              ) : !isInputFocused && activeFilterCount > 0 && screenWidth >= 365 && fontScale < 1.25 ? (
+                <Animated.View style={{ opacity: split.trailingOpacity }}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${activeFilterCount} active filters, ${matchCount} matching spots. Tap to view`}
+                    hitSlop={6}
+                    onPress={() => setExpandedState(true)}
+                    style={styles.activePillBadge}
+                  >
+                    <View style={styles.activeDot} />
+                    <Text style={styles.activePillBadgeText}>
+                      {matchCount} {matchCount === 1 ? "spot" : "spots"}
+                    </Text>
+                  </Pressable>
+                </Animated.View>
               ) : null}
             </View>
 
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={
-                activeFilterCount > 0
-                  ? `Open all filters, ${activeFilterCount} active`
-                  : "Open all filters"
+            <Animated.View
+              pointerEvents={isExpanded ? "auto" : "none"}
+              accessibilityElementsHidden={!isExpanded}
+              importantForAccessibility={
+                isExpanded ? "auto" : "no-hide-descendants"
               }
-              onPress={() => {
-                Haptics.selectionAsync().catch(() => {});
-                Keyboard.dismiss();
-                onOpenAllFilters();
-              }}
-              style={({ pressed }) => [
-                styles.filterCircleBtn,
-                activeFilterCount > 0 && styles.filterCircleBtnActive,
-                increaseContrast &&
-                  activeFilterCount === 0 &&
-                  styles.searchPillHighContrast,
-                pressed && styles.tilePressed,
-              ]}
+              style={[styles.filterSlot, { width: split.slotWidth }]}
             >
-              <Ionicons
-                name="options-outline"
-                size={19}
-                color={
-                  activeFilterCount > 0 ? COLORS.brandGlow : COLORS.textPrimary
-                }
-              />
-            </Pressable>
+              <Animated.View style={{ opacity: split.filterOpacity, transform: split.transform }}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    activeFilterCount > 0
+                      ? `Open all filters, ${activeFilterCount} active`
+                      : "Open all filters"
+                  }
+                  onPress={() => {
+                    Haptics.selectionAsync().catch(() => {});
+                    Keyboard.dismiss();
+                    onOpenAllFilters();
+                  }}
+                  style={({ pressed }) => [pressed && styles.tilePressed]}
+                >
+                  <View
+                    style={[
+                      styles.filterCircleBtn,
+                      { width: searchSize, height: searchSize },
+                      activeFilterCount > 0 && styles.filterCircleBtnActive,
+                      increaseContrast && activeFilterCount === 0 && styles.searchPillHighContrast,
+                    ]}
+                  >
+                    <Ionicons
+                      name="options-outline"
+                      size={19}
+                      color={activeFilterCount > 0 ? COLORS.brandGlow : COLORS.textPrimary}
+                    />
+                  </View>
+                </Pressable>
+              </Animated.View>
+            </Animated.View>
           </View>
         </Animated.View>
 
@@ -704,110 +757,139 @@ export function WelcomeCard({
           importantForAccessibility={isExpanded ? "auto" : "no-hide-descendants"}
           style={[styles.bodyWrap, { opacity: contentRevealOpacity }]}
         >
-          <ScrollView
-            ref={scrollViewRef}
-            scrollEnabled={isExpanded}
-            bounces={isScrolledFromTop}
-            overScrollMode={isScrolledFromTop ? "auto" : "never"}
-            scrollEventThrottle={16}
-            onScroll={handleScroll}
-            showsVerticalScrollIndicator={isExpanded}
-            keyboardShouldPersistTaps="handled"
-            style={styles.scrollView}
-          >
-            <Animated.View
-              onLayout={handleBodyContentLayout}
-              style={[
+          {showSearchResults ? (
+            <FlatList
+              ref={resultsListRef}
+              data={matches}
+              keyExtractor={spot => spot.id}
+              scrollEnabled={isExpanded}
+              bounces={isScrolledFromTop}
+              overScrollMode={isScrolledFromTop ? "auto" : "never"}
+              scrollEventThrottle={16}
+              onScroll={handleScroll}
+              showsVerticalScrollIndicator={isExpanded}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              style={styles.scrollView}
+              contentContainerStyle={[
                 styles.bodyContent,
+                styles.resultsContent,
                 {
                   paddingHorizontal: contentHorizontalPadding,
                   paddingBottom: bodyBottomPadding,
                 },
               ]}
-            >
-              <View style={styles.vibeSection}>
-                <FilterStrip filters={filters} onChangeFilters={onChangeFilters} />
-                {!!suggestions.length && (
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false}
-                    keyboardShouldPersistTaps="handled" contentContainerStyle={styles.suggestions}>
-                    {suggestions.map(option => (
-                      <Pressable key={option.id} accessibilityRole="button"
-                        accessibilityLabel={`Replace search with filter, ${option.category}, ${option.label}`}
-                        onPress={() => {
-                          Keyboard.dismiss();
-                          onChangeFilters(option.toggle({ ...filters, searchQuery: "" }));
-                        }}
-                        style={({ pressed }) => [styles.suggestion, pressed && styles.tilePressed]}>
-                        <Ionicons name="add-circle-outline" size={18} color={COLORS.brandGlow} />
-                        <Text style={styles.footerSecondaryText}>{option.category} · {option.label}</Text>
-                      </Pressable>
-                    ))}
-                  </ScrollView>
-                )}
-                {!matchCount && <EmptyMatches filters={filters} onChangeFilters={onChangeFilters} />}
-                {query ? (
-                  matchCount > 0 && (
-                    <View>
-                      <Text style={styles.summary} accessibilityLiveRegion="polite">
-                        {matchCount} {matchCount === 1 ? "spot" : "spots"}
-                      </Text>
-                      {matches.map(spot => (
-                        <View key={spot.id} style={[styles.result, { borderColor: dividerColor }]}>
-                          <SpotPreview spot={spot} schedule={schedules.get(spot.id)}
-                            onOpen={id => { Keyboard.dismiss(); onOpenSpot(id); }} />
-                        </View>
+              ListHeaderComponent={
+                <View style={styles.vibeSection}>
+                  <FilterStrip filters={filters} onChangeFilters={onChangeFilters} />
+                  {!!suggestions.length && (
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false}
+                      keyboardShouldPersistTaps="handled" contentContainerStyle={styles.suggestions}>
+                      {suggestions.map(option => (
+                        <Pressable key={option.id} accessibilityRole="button"
+                          accessibilityLabel={`Replace search with filter, ${option.category}, ${option.label}`}
+                          onPress={() => {
+                            onChangeFilters(option.toggle({ ...filters, searchQuery: "" }));
+                          }}
+                          style={({ pressed }) => [styles.suggestion, pressed && styles.tilePressed]}>
+                          <Ionicons name="add-circle-outline" size={18} color={COLORS.brandGlow} />
+                          <Text style={styles.footerSecondaryText}>{option.category} · {option.label}</Text>
+                        </Pressable>
                       ))}
-                    </View>
-                  )
-                ) : (
-                  <>
-                    <Text style={styles.welcomeTitle} accessibilityRole="header">How are we studying?</Text>
-                    <View style={styles.vibeGrid}>
-                      {STUDY_VIBES.map(vibe => {
-                        const active = filters.vibe === vibe.id;
-                        const count = countMatches({ ...filters, vibe: vibe.id });
-                        return (
-                          <Pressable key={vibe.id} accessibilityRole="button"
-                            accessibilityState={{ selected: active, disabled: !count }}
-                            accessibilityLabel={`${vibe.label}, ${vibe.description}, ${count} matches`}
-                            disabled={!count} onPress={() => handleSelectVibe(vibe.id)}
-                            style={({ pressed }) => [
-                              styles.vibeTile,
-                              fontScale >= 1.35 && styles.vibeTileWide,
-                              active && styles.vibeTileActive,
-                              increaseContrast && !active && styles.vibeTileHighContrast,
-                              !count && styles.unavailable,
-                              pressed && styles.tilePressed,
-                            ]}>
-                            <View style={styles.vibeTileTop}>
-                              <VibeArtwork vibe={vibe.id} size={screenWidth < 350 ? 46 : 56} />
-                              <Text style={styles.count}>
-                                {active && <Ionicons name="checkmark-circle" size={14} color={COLORS.brandGlow} />}
-                                {active ? " " : ""}{count} {count === 1 ? "spot" : "spots"}
-                              </Text>
-                            </View>
-                            <Text style={styles.vibeLabel}>{vibe.label}</Text>
-                            <Text style={styles.vibeDescription}>{vibe.description}</Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                    {matchCount > 0 && (
-                      <Pressable accessibilityRole="button"
-                        onPress={() => { Keyboard.dismiss(); onStartDeck(); }}
-                        style={({ pressed }) => [styles.footerPrimaryBtn, pressed && styles.tilePressed]}>
-                        <Ionicons name="albums-outline" size={18} color={COLORS.brandInkOnAccent} />
-                        <Text style={styles.footerPrimaryText}>
-                          Browse {matchCount} {matchCount === 1 ? "spot" : "spots"} as cards
-                        </Text>
-                      </Pressable>
-                    )}
-                    <Text style={styles.summary}>Check hours and access before you go.</Text>
-                  </>
-                )}
-              </View>
-            </Animated.View>
-          </ScrollView>
+                    </ScrollView>
+                  )}
+                  {!matchCount && <EmptyMatches filters={filters} onChangeFilters={onChangeFilters} />}
+                  {matchCount > 0 && (
+                    <Text style={styles.summary} accessibilityLiveRegion="polite">
+                      {matchCount} {matchCount === 1 ? "spot" : "spots"}
+                    </Text>
+                  )}
+                </View>
+              }
+              renderItem={({ item: spot }) => (
+                <SpotResultCard
+                  spot={spot}
+                  schedule={schedules.get(spot.id)}
+                  onOpen={id => {
+                    Keyboard.dismiss();
+                    onOpenSpot(id);
+                  }}
+                  increaseContrast={increaseContrast}
+                  compact={resultCompact}
+                />
+              )}
+            />
+          ) : (
+            <ScrollView
+              ref={scrollViewRef}
+              scrollEnabled={isExpanded}
+              bounces={isScrolledFromTop}
+              overScrollMode={isScrolledFromTop ? "auto" : "never"}
+              scrollEventThrottle={16}
+              onScroll={handleScroll}
+              showsVerticalScrollIndicator={isExpanded}
+              keyboardShouldPersistTaps="handled"
+              style={styles.scrollView}
+            >
+              <Animated.View
+                onLayout={handleBodyContentLayout}
+                style={[
+                  styles.bodyContent,
+                  {
+                    paddingHorizontal: contentHorizontalPadding,
+                    paddingBottom: bodyBottomPadding,
+                  },
+                ]}
+              >
+                <View style={styles.vibeSection}>
+                  <FilterStrip filters={filters} onChangeFilters={onChangeFilters} />
+                  {!matchCount && <EmptyMatches filters={filters} onChangeFilters={onChangeFilters} />}
+                  <Text style={styles.welcomeTitle} accessibilityRole="header">How are we studying?</Text>
+                  <View style={styles.vibeGrid}>
+                    {STUDY_VIBES.map(vibe => {
+                      const active = filters.vibe === vibe.id;
+                      const count = countMatches({ ...filters, vibe: vibe.id });
+                      return (
+                        <Pressable key={vibe.id} accessibilityRole="button"
+                          accessibilityState={{ selected: active, disabled: !count }}
+                          accessibilityLabel={`${vibe.label}, ${vibe.description}, ${count} matches`}
+                          disabled={!count} onPress={() => handleSelectVibe(vibe.id)}
+                          style={({ pressed }) => [
+                            styles.vibeTile,
+                            fontScale >= 1.35 && styles.vibeTileWide,
+                            active && styles.vibeTileActive,
+                            increaseContrast && !active && styles.vibeTileHighContrast,
+                            !count && styles.unavailable,
+                            pressed && styles.tilePressed,
+                          ]}>
+                          <View style={styles.vibeTileTop}>
+                            <VibeArtwork vibe={vibe.id} size={screenWidth < 350 ? 46 : 56} />
+                            <Text style={styles.count}>
+                              {active && <Ionicons name="checkmark-circle" size={14} color={COLORS.brandGlow} />}
+                              {active ? " " : ""}{count} {count === 1 ? "spot" : "spots"}
+                            </Text>
+                          </View>
+                          <Text style={styles.vibeLabel}>{vibe.label}</Text>
+                          <Text style={styles.vibeDescription}>{vibe.description}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                  {matchCount > 0 && (
+                    <Pressable accessibilityRole="button"
+                      onPress={() => { Keyboard.dismiss(); onStartDeck(); }}
+                      style={({ pressed }) => [styles.footerPrimaryBtn, pressed && styles.tilePressed]}>
+                      <Ionicons name="albums-outline" size={18} color={COLORS.brandInkOnAccent} />
+                      <Text style={styles.footerPrimaryText}>
+                        Browse {matchCount} {matchCount === 1 ? "spot" : "spots"} as cards
+                      </Text>
+                    </Pressable>
+                  )}
+                  <Text style={styles.summary}>Check hours and access before you go.</Text>
+                </View>
+              </Animated.View>
+            </ScrollView>
+          )}
         </Animated.View>
       </Animated.View>
     </View>
@@ -820,7 +902,6 @@ const styles = StyleSheet.create({
   },
   card: {
     position: "absolute",
-    borderTopWidth: 1,
     overflow: "hidden",
     ...Platform.select({
       ios: {
@@ -835,6 +916,7 @@ const styles = StyleSheet.create({
   topSection: {
     paddingTop: SPACING.md,
     paddingBottom: SPACING.md,
+    overflow: "visible",
   },
   handleWrap: {
     position: "absolute",
@@ -855,25 +937,30 @@ const styles = StyleSheet.create({
   searchRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: SPACING.sm,
+    overflow: "visible",
+  },
+  filterSlot: {
+    alignItems: "flex-end",
   },
   searchPill: {
     flex: 1,
     minWidth: 0,
-    minHeight: 44,
+    minHeight: SEARCH_PILL_HEIGHT,
     borderRadius: RADII.pill,
-    backgroundColor: "rgba(255, 255, 255, 0.09)",
-    borderWidth: 1,
-    borderColor: COLORS.borderSubtle,
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 14,
+    overflow: "hidden",
+  },
+  searchOutline: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
   },
   filterCircleBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "rgba(255, 255, 255, 0.09)",
+    borderRadius: RADII.pill,
+    backgroundColor: SEARCH_PILL_FILL,
     borderWidth: 1,
     borderColor: COLORS.borderSubtle,
     alignItems: "center",
@@ -885,7 +972,6 @@ const styles = StyleSheet.create({
   },
   searchPillFocused: {
     borderColor: COLORS.accent,
-    backgroundColor: "rgba(255, 255, 255, 0.12)",
   },
   searchPillHighContrast: {
     borderColor: COLORS.separatorHighContrast,
@@ -954,6 +1040,9 @@ const styles = StyleSheet.create({
   bodyContent: {
     paddingTop: SPACING.md,
   },
+  resultsContent: {
+    gap: 10,
+  },
   vibeSection: {
     gap: SPACING.md,
   },
@@ -961,11 +1050,7 @@ const styles = StyleSheet.create({
     ...TYPE.title3,
     color: COLORS.textPrimary,
   },
-  explore: { backgroundColor: COLORS.brandGlow },
-  exploreWide: { width: "auto", paddingHorizontal: 13, flexDirection: "row", gap: 5 },
-  exploreLabel: { ...TYPE.subheadEmphasized, color: COLORS.brandInkOnAccent },
   summary: { ...TYPE.footnote, color: COLORS.textMuted },
-  result: { borderBottomWidth: StyleSheet.hairlineWidth },
   suggestions: { gap: 8 },
   suggestion: { flexDirection: "row", alignItems: "center", minHeight: 44, borderRadius: RADII.pill, paddingHorizontal: 12, gap: 6, backgroundColor: COLORS.surfaceControl },
   count: { ...TYPE.caption1, color: COLORS.textSecondary, flexShrink: 1 },

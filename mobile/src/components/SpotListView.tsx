@@ -142,7 +142,6 @@ export function SpotListView({
               })}
             </View>
             {!!spots.length && <Text style={styles.note}>
-              {byBuilding && spots.some(spot => spot.isSampleData) ? "Includes sample listings · " : ""}
               {origin ? "Sorted by straight-line distance. Walk times are estimates." : "Open spots first"}
             </Text>}
           </View>
